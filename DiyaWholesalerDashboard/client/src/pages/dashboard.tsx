@@ -11,7 +11,6 @@ import {
   Package,
   AlertCircle,
   CheckCircle2,
-  MapPin,
   TrendingUp,
   Users,
   Loader2,
@@ -36,6 +35,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { formatINR } from "@/lib/money";
+import { RegionCombobox } from "@/components/ui/RegionCombobox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   useKpiWidget,
@@ -101,22 +101,12 @@ export default function Dashboard() {
           <p className="text-sm text-gray-500">Here's what's happening in your business today.</p>
         </div>
 
-        <div className="flex items-center gap-2 bg-white px-2 py-1 rounded-xl shadow-sm border border-gray-100 max-w-full">
-          <MapPin className="h-4 w-4 text-primary shrink-0 ml-1" aria-hidden />
-          <Select value={kpiRegion} onValueChange={setKpiRegion} disabled={regionsLoading}>
-            <SelectTrigger className="min-w-[10rem] max-w-[220px] border-0 bg-transparent focus:ring-0 font-medium text-gray-700 shadow-none h-9">
-              <SelectValue placeholder={regionsLoading ? "Loading regions…" : "Region filter"} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Regions</SelectItem>
-              {regions.map((r) => (
-                <SelectItem key={r} value={r}>
-                  {r}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <RegionCombobox
+          regions={regions}
+          value={kpiRegion}
+          onValueChange={setKpiRegion}
+          disabled={regionsLoading}
+        />
       </div>
 
       {/* KPI Grid */}
@@ -135,6 +125,7 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Payments"
+          tooltip="Cash actually received (confirmed payments). Different from Sales because orders on credit terms aren't collected yet."
           value={paymentsQ.isLoading ? "—" : formatINR(paymentsQ.data?.value ?? 0)}
           icon={CheckCircle2}
           color="text-green-600"
@@ -157,6 +148,7 @@ export default function Dashboard() {
         />
         <KpiCard
           title="Sales"
+          tooltip="Total value of all accepted orders in this period. Includes credit orders not yet paid."
           value={salesQ.isLoading ? "—" : formatINR(salesQ.data?.value ?? 0)}
           icon={ReceiptIndianRupee}
           color="text-emerald-600"
@@ -406,6 +398,7 @@ function TerritoryRegionCard({ row }: { row: TerritoryPerformanceRow }) {
 
 function KpiCard({
   title,
+  tooltip,
   value,
   icon: Icon,
   color,
@@ -416,6 +409,7 @@ function KpiCard({
   isWidgetLoading,
 }: {
   title: string;
+  tooltip?: string;
   value: ReactNode;
   icon: any;
   color: string;
@@ -455,7 +449,21 @@ function KpiCard({
     >
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-2 mb-3">
-          <p className="text-sm font-medium text-gray-500 leading-snug min-w-0 flex-1">{title}</p>
+          {tooltip ? (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <p className="text-sm font-medium text-gray-500 leading-snug min-w-0 flex-1 cursor-help flex items-center gap-1">
+                    {title}
+                    <Info className="h-3 w-3 inline shrink-0 text-gray-400" />
+                  </p>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-[220px] text-xs">{tooltip}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          ) : (
+            <p className="text-sm font-medium text-gray-500 leading-snug min-w-0 flex-1">{title}</p>
+          )}
           {period != null && onPeriodChange != null ? (
             <div
               className="shrink-0"

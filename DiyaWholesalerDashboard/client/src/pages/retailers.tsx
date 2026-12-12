@@ -4,7 +4,11 @@ import {
   Search,
   MapPin,
   Plus,
+  Phone,
+  MessageCircle,
 } from "lucide-react";
+import { RegionCombobox } from "@/components/ui/RegionCombobox";
+import { parseApiDate } from "@/lib/date";
 import { fetchRetailers } from "@/services/retailer";
 import { fetchRetailerCreditSummary } from "@/services/retailerCredit";
 import { Input } from "@/components/ui/input";
@@ -20,6 +24,7 @@ import {
 } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { AddRetailerModal } from "@/components/retailers/AddRetailerModal";
+import { AddPaymentModal } from "@/components/payments/AddPaymentModal";
 import { RetailerTierBadge } from "@/components/retailers/RetailerTierBadge";
 import { formatINR } from "@/lib/money";
 import { matchesRegionFilter } from "@/lib/regions";
@@ -53,11 +58,9 @@ function formatAmount(n: number): string {
 
 function formatLastOrderDate(dateStr: string | null | undefined): string {
   if (!dateStr) return "--";
-  try {
-    return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  } catch {
-    return "--";
-  }
+  const d = parseApiDate(dateStr);
+  if (!d) return "--";
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export default function Retailers() {
@@ -70,6 +73,8 @@ export default function Retailers() {
   const [filterRegion, setFilterRegion] = useState<string>("all");
   const { data: regions = [], isLoading: regionsLoading } = useRetailerRegions();
   const [addRetailerOpen, setAddRetailerOpen] = useState(false);
+  const [addPaymentOpen, setAddPaymentOpen] = useState(false);
+  const [addPaymentRetailerId, setAddPaymentRetailerId] = useState("");
 
   useCardRegionGuard(filterRegion, regions, regionsLoading, setFilterRegion);
   const [retailersReloadToken, setRetailersReloadToken] = useState(0);
@@ -156,8 +161,8 @@ export default function Retailers() {
     const lastOrderTime = (id: string) => {
       const raw = creditSummaryMap[id]?.lastOrderDate;
       if (!raw) return 0;
-      const t = new Date(raw).getTime();
-      return Number.isNaN(t) ? 0 : t;
+      const d = parseApiDate(raw);
+      return d ? d.getTime() : 0;
     };
 
     list.sort((a, b) => {
@@ -235,19 +240,12 @@ export default function Retailers() {
               </SelectContent>
             </Select>
 
-            <Select value={filterRegion} onValueChange={setFilterRegion} disabled={regionsLoading}>
-              <SelectTrigger className="w-[180px] bg-gray-50 border-gray-200">
-                <SelectValue placeholder={regionsLoading ? "Loading regions…" : "Region"} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Regions</SelectItem>
-                {regions.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <RegionCombobox
+              regions={regions}
+              value={filterRegion}
+              onValueChange={setFilterRegion}
+              disabled={regionsLoading}
+            />
           </div>
         </div>
       )}
@@ -256,6 +254,13 @@ export default function Retailers() {
       {!isLoading && retailers.length === 0 && !error && (
         <div className="rounded-xl border border-gray-200 bg-gray-50 p-8 text-center">
           <p className="text-gray-500">No retailers found</p>
+        </div>
+      )}
+
+      {!isLoading && retailers.length > 0 && filteredRetailers.length === 0 && (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 p-8 text-center">
+          <p className="text-gray-500 font-medium">No results found</p>
+          <p className="text-sm text-gray-400 mt-1">Try adjusting your search or filter criteria.</p>
         </div>
       )}
 
@@ -277,10 +282,32 @@ export default function Retailers() {
                         <h3 className="font-bold text-gray-900 text-lg leading-tight">{retailer.name}</h3>
                         <RetailerTierBadge tier={summary?.tier} />
                       </div>
-                      <div className="flex items-center gap-2 text-sm text-gray-500 mt-1">
+                      <div className="flex items-center gap-2 text-sm text-gray-500 mt-1 flex-wrap">
                         <span>{retailer.ownerName || retailer.retailerName || retailer.name}</span>
-                        <span className="h-1 w-1 rounded-full bg-gray-300" />
-                        <span>{retailer.phone}</span>
+                        {retailer.phone && retailer.phone !== "--" && (
+                          <>
+                            <span className="h-1 w-1 rounded-full bg-gray-300" />
+                            <span>{retailer.phone}</span>
+                            <a
+                              href={`tel:${retailer.phone}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 px-1.5 py-0.5 rounded bg-blue-50 hover:bg-blue-100 transition-colors"
+                              title="Call"
+                            >
+                              <Phone className="h-3 w-3" /> Call
+                            </a>
+                            <a
+                              href={`https://wa.me/${retailer.phone.replace(/\D/g, "")}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-green-600 hover:text-green-700 px-1.5 py-0.5 rounded bg-green-50 hover:bg-green-100 transition-colors"
+                              title="WhatsApp"
+                            >
+                              <MessageCircle className="h-3 w-3" /> WhatsApp
+                            </a>
+                          </>
+                        )}
                       </div>
                       <p className="text-xs text-gray-400 flex items-center gap-1 mt-1">
                         <MapPin className="h-3 w-3" /> {retailer.location}
@@ -322,7 +349,12 @@ export default function Retailers() {
                       <Button
                         size="sm"
                         className="h-9 gap-2 bg-green-600 hover:bg-green-700 text-white shadow-sm"
-                        onClick={(e) => e.preventDefault()}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setAddPaymentRetailerId(retailer.id);
+                          setAddPaymentOpen(true);
+                        }}
                       >
                         Request Payment
                       </Button>
@@ -339,6 +371,11 @@ export default function Retailers() {
         open={addRetailerOpen}
         onClose={() => setAddRetailerOpen(false)}
         onCreated={() => setRetailersReloadToken((t) => t + 1)}
+      />
+      <AddPaymentModal
+        open={addPaymentOpen}
+        onClose={() => { setAddPaymentOpen(false); setAddPaymentRetailerId(""); }}
+        initialRetailerId={addPaymentRetailerId}
       />
     </div>
   );

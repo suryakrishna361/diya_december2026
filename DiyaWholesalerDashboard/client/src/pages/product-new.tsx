@@ -431,6 +431,16 @@ export default function AddProductPage() {
       return;
     }
 
+    if (!productId && !imageFile && !imageUrl.trim()) {
+      toast({
+        title: "Product image required",
+        description: "Please upload an image for the product.",
+        variant: "destructive",
+      });
+      imageInputRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -611,8 +621,13 @@ export default function AddProductPage() {
               <Input
                 type="number"
                 placeholder="Stock"
+                min={0}
+                max={9999999}
                 value={stock}
-                onChange={(e) => setStock(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "" || (Number(v) >= 0 && Number(v) <= 9999999)) setStock(v);
+                }}
               />
 
               {/* PRODUCT IMAGE */}

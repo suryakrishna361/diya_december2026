@@ -1,2 +1,2 @@
 ALTER TABLE retailer_profiles
-ADD COLUMN pincode VARCHAR(20);
+ADD COLUMN IF NOT EXISTS pincode VARCHAR(20);

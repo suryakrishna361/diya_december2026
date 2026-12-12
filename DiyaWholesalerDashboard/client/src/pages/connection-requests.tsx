@@ -16,6 +16,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { patchRetailerCreditLimit } from "@/services/retailerCredit";
 
 type ConnectionStatus = "PENDING" | "APPROVED" | "REJECTED" | "BLOCKED";
 
@@ -139,8 +148,11 @@ export default function ConnectionRequestsPage() {
   const [activeTab, setActiveTab] = useState<"pending" | "approved" | "rejected">(
     "pending"
   );
+  const [tabBeforeSearch, setTabBeforeSearch] = useState<"pending" | "approved" | "rejected">("pending");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [creditDialog, setCreditDialog] = useState<{ connectionId: string; retailerId: string; name: string } | null>(null);
+  const [creditLimitDraft, setCreditLimitDraft] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
@@ -203,8 +215,12 @@ export default function ConnectionRequestsPage() {
   );
 
   // While searching, if the current tab has no rows but another tab does, jump to the first tab with matches.
+  // When search is cleared, restore the tab that was active before searching.
   useEffect(() => {
-    if (!isSearchActive) return;
+    if (!isSearchActive) {
+      setActiveTab(tabBeforeSearch);
+      return;
+    }
     const cur =
       activeTab === "pending"
         ? pending.length
@@ -215,7 +231,7 @@ export default function ConnectionRequestsPage() {
     if (pending.length > 0) setActiveTab("pending");
     else if (approved.length > 0) setActiveTab("approved");
     else if (rejected.length > 0) setActiveTab("rejected");
-  }, [isSearchActive, activeTab, pending.length, approved.length, rejected.length]);
+  }, [isSearchActive, activeTab, pending.length, approved.length, rejected.length, tabBeforeSearch]);
 
   function goToConnectionRow(c: ConnectionRow) {
     const tab = tabForConnection(c);
@@ -226,6 +242,26 @@ export default function ConnectionRequestsPage() {
         block: "nearest",
       });
     });
+  }
+
+  async function handleApproveWithCredit(skip: boolean) {
+    if (!creditDialog) return;
+    try {
+      setUpdatingId(creditDialog.connectionId);
+      await api.put(`/wholesaler/connections/${creditDialog.connectionId}`, { status: "APPROVED" });
+      if (!skip && creditLimitDraft.trim() !== "" && creditDialog.retailerId) {
+        const n = Number(creditLimitDraft);
+        if (Number.isFinite(n) && n >= 0) {
+          await patchRetailerCreditLimit(creditDialog.retailerId, n);
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: ["wholesaler-connections"] });
+    } catch (e: any) {
+      alert(e?.response?.data?.message ?? e?.message ?? "Failed to approve request");
+    } finally {
+      setUpdatingId(null);
+      setCreditDialog(null);
+    }
   }
 
   async function updateStatus(id: string, status: "APPROVED" | "REJECTED") {
@@ -346,7 +382,8 @@ export default function ConnectionRequestsPage() {
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      updateStatus(r.id, "APPROVED");
+                      setCreditDialog({ connectionId: r.id, retailerId: r.retailerId ?? "", name: title });
+                      setCreditLimitDraft("");
                     }}
                   >
                     <CheckCircle2 className="h-4 w-4" />
@@ -431,7 +468,13 @@ export default function ConnectionRequestsPage() {
             placeholder="Search proprietor name, shop name, city, phone..."
             className="bg-gray-50 border-gray-200 w-full pl-10"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              if (!searchQuery.trim() && val.trim()) {
+                setTabBeforeSearch(activeTab);
+              }
+              setSearchQuery(val);
+            }}
             aria-label="Search connections"
           />
         </div>
@@ -439,15 +482,6 @@ export default function ConnectionRequestsPage() {
         <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-between md:justify-end">
           <Badge className="bg-gray-50 text-gray-700 border-gray-200" variant="outline">
             {isSearchActive ? `Matches: ${filtered.length}` : `Total: ${connections.length}`}
-          </Badge>
-          <Badge className="bg-yellow-50 text-yellow-800 border-yellow-200" variant="outline">
-            Pending: {pending.length}
-          </Badge>
-          <Badge className="bg-green-50 text-green-800 border-green-200" variant="outline">
-            Accepted: {approved.length}
-          </Badge>
-          <Badge className="bg-red-50 text-red-700 border-red-200" variant="outline">
-            Rejected: {rejected.length}
           </Badge>
         </div>
       </div>
@@ -605,6 +639,44 @@ export default function ConnectionRequestsPage() {
           </TabsContent>
         </Tabs>
       )}
+
+      <Dialog open={!!creditDialog} onOpenChange={(open) => { if (!open) setCreditDialog(null); }}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Approve Retailer</DialogTitle>
+            <DialogDescription>
+              Optionally set a credit limit for <strong>{creditDialog?.name}</strong> before approving. You can always change this later from their profile.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label className="text-sm font-medium text-gray-700">Credit limit (₹)</label>
+            <Input
+              type="number"
+              min={0}
+              placeholder="e.g. 5000"
+              value={creditLimitDraft}
+              onChange={(e) => setCreditLimitDraft(e.target.value)}
+            />
+          </div>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              variant="ghost"
+              disabled={updatingId === creditDialog?.connectionId}
+              onClick={() => handleApproveWithCredit(true)}
+            >
+              Skip for now
+            </Button>
+            <Button
+              className="bg-green-600 hover:bg-green-700 text-white gap-2"
+              disabled={updatingId === creditDialog?.connectionId}
+              onClick={() => handleApproveWithCredit(false)}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              Approve
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

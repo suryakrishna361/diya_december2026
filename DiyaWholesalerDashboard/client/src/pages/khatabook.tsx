@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { AddPaymentModal } from "@/components/payments/AddPaymentModal";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { fetchKhatabookSummary, fetchKhatabookRetailers } from "@/services/khatabook";
@@ -64,6 +65,8 @@ function khatabookMatchesSearch(item: KhatabookItem, rawQuery: string): boolean 
 export default function Khatabook() {
   const [filterStatus, setFilterStatus] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [addPaymentOpen, setAddPaymentOpen] = useState(false);
+  const [addPaymentRetailerId, setAddPaymentRetailerId] = useState("");
   const [collectedPeriod, setCollectedPeriod] = useState<KpiTimePeriod>("TODAY");
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
@@ -90,7 +93,8 @@ export default function Khatabook() {
         ) {
           return false;
         }
-        if (filterStatus === "Settled" && item.status !== "Settled") return false;
+        if (filterStatus === "Settled" && item.status !== "Settled" && item.status !== "No transactions yet") return false;
+        if (filterStatus === "Advance" && item.status !== "Advance") return false;
       }
       return khatabookMatchesSearch(item, searchQuery);
     });
@@ -199,7 +203,7 @@ export default function Khatabook() {
           />
         </div>
         <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0 w-full md:w-auto no-scrollbar">
-          {["all", "Critical", "Pending", "Settled"].map((status) => (
+          {["all", "Critical", "Pending", "Settled", "Advance"].map((status) => (
             <button
               key={status}
               onClick={() => setFilterStatus(status)}
@@ -213,7 +217,9 @@ export default function Khatabook() {
                 ? "All Dues"
                 : status === "Pending"
                   ? "Due / Pending"
-                  : status}
+                  : status === "Advance"
+                    ? "In Credit"
+                    : status}
             </button>
           ))}
         </div>
@@ -242,7 +248,8 @@ export default function Khatabook() {
                       item.status === "Critical" && "bg-red-50 text-red-600",
                       item.status === "Pending" && "bg-amber-50 text-amber-800",
                       item.status === "Due" && "bg-orange-50 text-orange-700",
-                      item.status === "Settled" && "bg-gray-100 text-gray-600",
+                      (item.status === "Settled" || item.status === "No transactions yet") && "bg-gray-100 text-gray-600",
+                      item.status === "Advance" && "bg-green-50 text-green-700",
                     )}
                   >
                     {item.initials}
@@ -275,16 +282,24 @@ export default function Khatabook() {
               </div>
 
               <div className="flex items-center gap-2 justify-end sm:w-auto pt-4 sm:pt-0 border-t sm:border-t-0 border-gray-100">
-                <Button 
-                  size="sm" 
+                <Button
+                  size="sm"
                   className={`${
-                    item.status === 'Settled' 
-                      ? 'bg-gray-100 text-gray-400 hover:bg-gray-200' 
+                    item.status === 'Settled' || item.status === 'Advance' || item.status === 'No transactions yet'
+                      ? 'bg-gray-100 text-gray-400 hover:bg-gray-200'
                       : 'bg-primary hover:bg-primary/90 text-white shadow-sm'
                   }`}
-                  disabled={item.status === 'Settled'}
+                  disabled={item.status === 'Settled' || item.status === 'Advance' || item.status === 'No transactions yet'}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (item.status !== 'Settled' && item.status !== 'Advance' && item.status !== 'No transactions yet') {
+                      setAddPaymentRetailerId(item.id.toString());
+                      setAddPaymentOpen(true);
+                    }
+                  }}
                 >
-                  {item.status === 'Settled' ? 'Settled' : 'Request Payment'}
+                  {item.status === 'Settled' ? 'Settled' : item.status === 'No transactions yet' ? 'No transactions yet' : item.status === 'Advance' ? 'In Credit' : 'Record Payment'}
                 </Button>
               </div>
             </CardContent>
@@ -293,6 +308,11 @@ export default function Khatabook() {
         ))
         )}
       </div>
+      <AddPaymentModal
+        open={addPaymentOpen}
+        onClose={() => { setAddPaymentOpen(false); setAddPaymentRetailerId(""); }}
+        initialRetailerId={addPaymentRetailerId}
+      />
     </div>
   );
 }

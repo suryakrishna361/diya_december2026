@@ -98,13 +98,23 @@ public class KhatabookService {
                 .map(b -> b.max(BigDecimal.ZERO))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 2) criticalOverdue: DEBIT entries older than 7 days, sum of amounts
+        // 2) criticalOverdue: per-retailer overdue DEBITs > 7 days, capped at their actual outstanding
         LocalDateTime sevenDaysAgo = LocalDateTime.now().minusDays(7);
-        BigDecimal criticalOverdue = allEntries.stream()
-                .filter(e -> e.getEntryType() == LedgerEntry.EntryType.DEBIT && e.getEntryDate() != null && e.getEntryDate().isBefore(sevenDaysAgo))
-                .map(LedgerEntry::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (criticalOverdue == null) criticalOverdue = BigDecimal.ZERO;
+        Map<UUID, List<LedgerEntry>> byRetailerEntries = allEntries.stream()
+                .filter(e -> e != null && e.getRetailer() != null && e.getRetailer().getId() != null)
+                .collect(Collectors.groupingBy(e -> e.getRetailer().getId()));
+        BigDecimal criticalOverdue = BigDecimal.ZERO;
+        for (Map.Entry<UUID, List<LedgerEntry>> re : byRetailerEntries.entrySet()) {
+            BigDecimal retOutstanding = perRetailer.getOrDefault(re.getKey(), BigDecimal.ZERO).max(BigDecimal.ZERO);
+            if (retOutstanding.compareTo(BigDecimal.ZERO) <= 0) continue;
+            BigDecimal retOverdue = re.getValue().stream()
+                    .filter(e -> e.getEntryType() == LedgerEntry.EntryType.DEBIT
+                            && e.getEntryDate() != null
+                            && e.getEntryDate().isBefore(sevenDaysAgo))
+                    .map(LedgerEntry::getAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            criticalOverdue = criticalOverdue.add(retOverdue.min(retOutstanding));
+        }
 
         // 3) collectedThisMonth: CONFIRMED payments, confirmedAt in current month
         List<Payment> confirmedPayments = paymentRepository.findByWholesalerAndStatus(wholesaler, Payment.PaymentStatus.CONFIRMED);
@@ -178,7 +188,7 @@ public class KhatabookService {
             if (totalDue == null) {
                 totalDue = BigDecimal.ZERO;
             }
-            totalDue = totalDue.max(BigDecimal.ZERO);
+            // Allow negative totalDue — represents advance credit paid by retailer
 
             BigDecimal overdueAmount = entries.stream()
                     .filter(e -> e.getEntryType() == LedgerEntry.EntryType.DEBIT
@@ -187,6 +197,8 @@ public class KhatabookService {
                     .map(LedgerEntry::getAmount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             if (overdueAmount == null) overdueAmount = BigDecimal.ZERO;
+            // Cap at actual outstanding: cannot be overdue for more than you currently owe
+            overdueAmount = overdueAmount.min(totalDue.max(BigDecimal.ZERO));
 
             Optional<LocalDateTime> lastPayment = entries.stream()
                     .filter(e -> e.getEntryType() == LedgerEntry.EntryType.CREDIT && e.getEntryDate() != null)
@@ -300,19 +312,6 @@ public class KhatabookService {
             throw new RuntimeException("Invalid payment amount");
         }
 
-        // Prevent overpayment for this order (CONFIRMED payments only).
-        BigDecimal alreadyConfirmed = paymentRepository.findByOrder(order).stream()
-                .filter(p -> p != null && p.getStatus() == Payment.PaymentStatus.CONFIRMED)
-                .map(Payment::getAmount)
-                .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal orderTotal = order.getTotalAmount() == null ? BigDecimal.ZERO : order.getTotalAmount();
-        BigDecimal due = orderTotal.subtract(alreadyConfirmed);
-        if (request.getAmount().compareTo(due.add(PAYMENT_TOLERANCE)) > 0) {
-            throw new RuntimeException("Payment amount exceeds due amount");
-        }
-
         Payment.PaymentMode paymentMode = Payment.PaymentMode.CASH;
         if (request.getMode() != null) {
             String m = request.getMode().toUpperCase();
@@ -346,6 +345,26 @@ public class KhatabookService {
                 .entryDate(now)
                 .build();
         ledgerEntryRepository.save(entry);
+
+        updateOrderPaymentStatus(order);
+    }
+
+    private void updateOrderPaymentStatus(Order order) {
+        List<Payment> allPayments = paymentRepository.findByOrder(order);
+        BigDecimal totalConfirmedPaid = allPayments.stream()
+                .filter(p -> p != null && p.getStatus() == Payment.PaymentStatus.CONFIRMED)
+                .map(Payment::getAmount)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal orderTotal = order.getTotalAmount() == null ? BigDecimal.ZERO : order.getTotalAmount();
+        if (totalConfirmedPaid.compareTo(BigDecimal.ZERO) <= 0) {
+            order.setPaymentStatus(Order.PaymentStatus.UNPAID);
+        } else if (totalConfirmedPaid.add(PAYMENT_TOLERANCE).compareTo(orderTotal) < 0) {
+            order.setPaymentStatus(Order.PaymentStatus.PARTIAL);
+        } else {
+            order.setPaymentStatus(Order.PaymentStatus.PAID);
+        }
+        orderRepository.save(order);
     }
 
     /**
@@ -428,7 +447,7 @@ public class KhatabookService {
             ));
         }
 
-        BigDecimal totalOutstanding = balance == null ? BigDecimal.ZERO : balance.max(BigDecimal.ZERO);
+        BigDecimal totalOutstanding = balance == null ? BigDecimal.ZERO : balance;
         long overdueDays = 0L;
         if (totalOutstanding.compareTo(BigDecimal.ZERO) > 0 && oldestDebitDate.isPresent()) {
             overdueDays = ChronoUnit.DAYS.between(

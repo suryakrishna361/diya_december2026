@@ -140,6 +140,11 @@ export default function MyBusiness() {
     load();
   }, [page, searchQuery, filterCategoryId, filterSubcategoryId]);
 
+  // Reset page to 0 when search or category filters change so page 0 is always fetched
+  useEffect(() => {
+    setPage(0);
+  }, [searchQuery, filterCategoryId, filterSubcategoryId]);
+
   useEffect(() => {
     // Reset subcategory when category changes, and load subcategories.
     if (!filterCategoryId || filterCategoryId === "all") {
@@ -188,24 +193,28 @@ export default function MyBusiness() {
     const visKey = filterVisibility;
     const actKey = filterActive;
 
-    return products.filter((p) => {
-      if (statusKey !== "all") {
-        const label =
-          (p.status || (p.stock > 0 ? "In Stock" : "Out of Stock")).toLowerCase();
-        if (statusKey === "in_stock" && label !== "in stock") return false;
-        if (statusKey === "low_stock" && label !== "low stock") return false;
-        if (statusKey === "out_of_stock" && label !== "out of stock") return false;
-      }
-      if (visKey !== "all") {
-        if (visKey === "visible" && !p.visibleToRetailer) return false;
-        if (visKey === "hidden" && p.visibleToRetailer) return false;
-      }
-      if (actKey !== "all") {
-        if (actKey === "active" && !p.isActive) return false;
-        if (actKey === "inactive" && p.isActive) return false;
-      }
-      return true;
-    });
+    return products
+      .filter((p) => {
+        if (statusKey !== "all") {
+          const label =
+            (p.status || (p.stock > 0 ? "In Stock" : "Out of Stock")).toLowerCase();
+          if (statusKey === "in_stock" && label !== "in stock") return false;
+          if (statusKey === "low_stock" && label !== "low stock") return false;
+          if (statusKey === "out_of_stock" && label !== "out of stock") return false;
+        }
+        if (visKey !== "all") {
+          if (visKey === "visible" && !p.visibleToRetailer) return false;
+          if (visKey === "hidden" && p.visibleToRetailer) return false;
+        }
+        if (actKey !== "all") {
+          if (actKey === "active" && !p.isActive) return false;
+          if (actKey === "inactive" && p.isActive) return false;
+        }
+        return true;
+      })
+      .sort((a, b) =>
+        (a.name || "").toLowerCase().localeCompare((b.name || "").toLowerCase())
+      );
   }, [products, filterStatus, filterVisibility, filterActive]);
 
   const selectedCount = Object.values(selectedIds).filter(Boolean).length;
@@ -320,8 +329,8 @@ export default function MyBusiness() {
 
   async function saveStock(productId: string) {
     const v = parseInt(stockDraft, 10);
-    if (Number.isNaN(v) || v < 0) {
-      toast({ title: "Enter a valid stock count", variant: "destructive" });
+    if (Number.isNaN(v) || v < 0 || v > 9999999) {
+      toast({ title: "Stock must be between 0 and 9,999,999", variant: "destructive" });
       return;
     }
     setStockSaving(true);
@@ -718,6 +727,7 @@ export default function MyBusiness() {
                             className="h-8 w-16 bg-white border-gray-200"
                             type="number"
                             min={0}
+                            max={9999999}
                             value={stockDraft}
                             onChange={(e) => setStockDraft(e.target.value)}
                             autoFocus
@@ -1107,7 +1117,13 @@ function TreeNode({
         level === 0
           ? await fetchProducts(0, 50, undefined, id, undefined)
           : await fetchProducts(0, 50, undefined, undefined, id);
-      setProducts(res?.content || []);
+      const all = res?.content || [];
+      // For a category node (level 0), only show products directly in the category
+      // (no subcategory). Products assigned to a subcategory appear under their subcategory only.
+      const filtered = level === 0
+        ? all.filter((p: any) => !p.subcategoryId && !p.subcategoryName)
+        : all;
+      setProducts(filtered);
     } catch (e) {
       console.error(e);
       setProducts([]);

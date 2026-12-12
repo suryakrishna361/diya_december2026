@@ -55,13 +55,17 @@ export function AddPaymentModal({ open, onClose, initialRetailerId }: AddPayment
     enabled: open,
   });
 
-  const { data: orders = [] } = useQuery({
-    queryKey: ["orders"],
-    queryFn: () => fetchOrders(),
-    enabled: open,
+  const PAYABLE_STATUSES = ["ACCEPTED", "PACKING", "DISPATCHED", "DELIVERED", "INVOICED", "COMPLETED"];
+
+  const { data: allRetailerOrders = [] } = useQuery({
+    queryKey: ["orders-for-payment", retailerId],
+    queryFn: () => fetchOrders(undefined, undefined, undefined, undefined, retailerId, 0, 200),
+    enabled: open && !!retailerId,
   });
 
-  const retailerOrders = (orders as any[]).filter((o) => String(o?.retailerId ?? "") === String(retailerId));
+  const retailerOrders = (allRetailerOrders as any[]).filter(
+    (o) => PAYABLE_STATUSES.includes(String(o?.status ?? "").toUpperCase())
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,102 +114,104 @@ export function AddPaymentModal({ open, onClose, initialRetailerId }: AddPayment
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="sm:max-w-md flex flex-col max-h-[90vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Add Payment</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="retailer">Retailer</Label>
-            <Select
-              value={retailerId}
-              onValueChange={(v) => {
-                setRetailerId(v);
-                setOrderId("");
-              }}
-              required
-            >
-              <SelectTrigger id="retailer">
-                <SelectValue placeholder="Select retailer" />
-              </SelectTrigger>
-              <SelectContent>
-                {retailers.map((r: { id: string; name: string }) => (
-                  <SelectItem key={r.id} value={r.id}>
-                    {r.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="order">Order</Label>
-            <Select value={orderId} onValueChange={setOrderId} required disabled={!retailerId}>
-              <SelectTrigger id="order">
-                <SelectValue placeholder={retailerId ? "Select order" : "Select retailer first"} />
-              </SelectTrigger>
-              <SelectContent>
-                {retailerOrders.map((o) => (
-                  <SelectItem key={String(o.id)} value={String(o.id)}>
-                    {o.orderNumber ? `Order #${o.orderNumber}` : `Order #${o.id}`}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="amount">Amount (₹)</Label>
-            <Input
-              id="amount"
-              type="number"
-              min="0"
-              step="0.01"
-              placeholder="0.00"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="mode">Mode</Label>
-            <Select value={mode} onValueChange={setMode}>
-              <SelectTrigger id="mode">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MODES.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="note">Note (optional)</Label>
-            <Textarea
-              id="note"
-              placeholder="Optional note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              rows={3}
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                "Save Payment"
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
+        <div className="overflow-y-auto flex-1 min-h-0">
+          <form id="add-payment-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
+            <div className="space-y-2">
+              <Label htmlFor="retailer">Retailer</Label>
+              <Select
+                value={retailerId}
+                onValueChange={(v) => {
+                  setRetailerId(v);
+                  setOrderId("");
+                }}
+                required
+              >
+                <SelectTrigger id="retailer">
+                  <SelectValue placeholder="Select retailer" />
+                </SelectTrigger>
+                <SelectContent>
+                  {retailers.map((r: { id: string; name: string }) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="order">Order</Label>
+              <Select value={orderId} onValueChange={setOrderId} required disabled={!retailerId}>
+                <SelectTrigger id="order">
+                  <SelectValue placeholder={retailerId ? "Select order" : "Select retailer first"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {retailerOrders.map((o) => (
+                    <SelectItem key={String(o.id)} value={String(o.id)}>
+                      {o.orderNumber ? `Order #${o.orderNumber}` : `Order #${o.id}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="amount">Amount (₹)</Label>
+              <Input
+                id="amount"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="mode">Mode</Label>
+              <Select value={mode} onValueChange={setMode}>
+                <SelectTrigger id="mode">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MODES.map((m) => (
+                    <SelectItem key={m} value={m}>
+                      {m}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="note">Note (optional)</Label>
+              <Textarea
+                id="note"
+                placeholder="Optional note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </form>
+        </div>
+        <DialogFooter className="shrink-0 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="add-payment-form" disabled={saving}>
+            {saving ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              "Save Payment"
+            )}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

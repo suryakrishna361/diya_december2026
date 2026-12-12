@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Truck,
   XCircle,
+  Banknote,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { invalidateAfterMutation } from "@/lib/invalidate";
 import { formatINR } from "@/lib/money";
+import { parseApiDate } from "@/lib/date";
 import {
   normalizeWholesalerOrderListItem,
   wholesalerOrderUiStatusPillClass,
@@ -59,11 +61,11 @@ function formatAmount(n: number) {
 }
 
 function formatDate(dateStr: string) {
-  try {
-    return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-  } catch {
-    return dateStr;
-  }
+  const d = parseApiDate(dateStr);
+  if (!d) return dateStr;
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  return `${day}/${month}/${d.getFullYear()}`;
 }
 
 function connectionStatusBadgeClass(status: string) {
@@ -525,7 +527,7 @@ export default function RetailerProfile() {
                  <div className="space-y-3">
                     <div className="flex justify-between text-sm">
                        <span className="text-gray-500">Credit Limit</span>
-                       <span className="font-medium">{isLoading ? "..." : data == null ? "—" : formatAmount(Number(data?.creditLimit ?? 0))}</span>
+                       <span className="font-medium">{isLoading ? "..." : data == null ? "—" : (Number(data?.creditLimit ?? 0) === 0 ? "Not set" : formatAmount(Number(data.creditLimit)))}</span>
                     </div>
                     <div className="flex justify-between text-sm">
                        <span className="text-gray-500">Credit Given</span>
@@ -652,6 +654,21 @@ export default function RetailerProfile() {
                                <StatusIcon className="h-3 w-3 shrink-0" />
                                {order.status}
                              </div>
+                             {(() => {
+                               const isTerminal = order.status === "Cancelled" || order.status === "Rejected" || order.status === "Pending";
+                               if (isTerminal) return null;
+                               const unpaid = Number(order.unpaidAmount ?? 0);
+                               if (unpaid > 0) return (
+                                 <span className="text-[10px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full tabular-nums">
+                                   Balance: {formatAmount(unpaid)}
+                                 </span>
+                               );
+                               return (
+                                 <span className="text-[10px] font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">
+                                   Paid ✓
+                                 </span>
+                               );
+                             })()}
                           </div>
                        </CardContent>
                     </Card>
@@ -691,51 +708,135 @@ export default function RetailerProfile() {
                        <p className="text-gray-500 text-sm">No transactions yet with this retailer.</p>
                      </CardContent>
                    </Card>
-                 ) : (
-                   <div className="space-y-3">
-                     {statement.ledger.map((line: any, index: number) => {
-                       const isDebit = (line.type || "").toUpperCase() === "DEBIT";
-                      const label = isDebit ? "Goods Given" : "Payment Received";
-                      const orderRef = line.orderNumber || line.orderId;
-                      const orderDate = line.orderDate ? formatDate(line.orderDate) : "";
-                      const paymentMethod = line.paymentMethod || "";
-                      const paymentDate = line.paymentDate ? formatDate(line.paymentDate) : (line.date ? formatDate(line.date) : "");
+                 ) : (() => {
+                   const sorted = [...statement.ledger].sort((a: any, b: any) => {
+                     const da = (parseApiDate(a.paymentDate || a.orderDate || a.date) ?? new Date(0)).getTime();
+                     const db = (parseApiDate(b.paymentDate || b.orderDate || b.date) ?? new Date(0)).getTime();
+                     return db - da;
+                   });
 
-                      let description = line.description || "";
-                      if (!isDebit) {
-                        if (orderRef) {
-                          description = `Payment ${formatAmount(Number(line.amount ?? 0))} received for Order #${orderRef}${
-                            orderDate ? ` on ${orderDate}` : ""
-                          }${paymentMethod ? ` via ${paymentMethod}` : ""}`;
-                        } else {
-                          description = `Payment ${formatAmount(Number(line.amount ?? 0))} received`;
-                        }
-                      } else {
-                        // For debits, keep existing description; fall back to order reference if needed
-                        if (!description && orderRef) {
-                          description = `Goods supplied (Order #${orderRef})`;
-                        }
-                      }
-                       return (
-                         <Card key={index} className="bg-white border-gray-200 shadow-sm">
-                           <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                             <div className="flex-1 min-w-0">
-                               <p className="text-sm font-medium text-gray-500">{label}</p>
-                              <p className="text-sm text-gray-900 mt-0.5">{description || (isDebit ? "Goods supplied" : "Payment received")}</p>
-                              <p className="text-xs text-gray-400 mt-1">{paymentDate}</p>
+                   type RowItem =
+                     | { kind: 'single'; idx: number }
+                     | { kind: 'grouped'; debitIdx: number; creditIdxs: number[] };
+
+                   const handled = new Set<number>();
+                   const rows: RowItem[] = [];
+
+                   sorted.forEach((entry: any, i: number) => {
+                     if (handled.has(i)) return;
+                     const isDebit = (entry.type || "").toUpperCase() === "DEBIT";
+                     if (!isDebit) {
+                       rows.push({ kind: 'single', idx: i });
+                       handled.add(i);
+                       return;
+                     }
+                     const orderRef = entry.orderNumber || entry.orderId;
+                     if (!orderRef) {
+                       rows.push({ kind: 'single', idx: i });
+                       handled.add(i);
+                       return;
+                     }
+                     const debitDateFmt = formatDate(entry.paymentDate || entry.orderDate || entry.date || "");
+                     const sameDateCreditIdxs: number[] = [];
+                     sorted.forEach((other: any, j: number) => {
+                       if (j === i || handled.has(j)) return;
+                       if ((other.type || "").toUpperCase() !== "CREDIT") return;
+                       if ((other.orderNumber || other.orderId) !== orderRef) return;
+                       const otherDateFmt = formatDate(other.paymentDate || other.orderDate || other.date || "");
+                       if (otherDateFmt === debitDateFmt) sameDateCreditIdxs.push(j);
+                     });
+                     if (sameDateCreditIdxs.length > 0) {
+                       rows.push({ kind: 'grouped', debitIdx: i, creditIdxs: sameDateCreditIdxs });
+                       handled.add(i);
+                       sameDateCreditIdxs.forEach(j => handled.add(j));
+                     } else {
+                       rows.push({ kind: 'single', idx: i });
+                       handled.add(i);
+                     }
+                   });
+
+                   return (
+                     <Card className="bg-white border-gray-200 shadow-sm overflow-hidden">
+                       <div className="hidden sm:grid grid-cols-[1fr_110px_110px] px-5 py-2.5 bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                         <span>Transaction</span>
+                         <span className="text-right">Amount</span>
+                         <span className="text-right">Balance</span>
+                       </div>
+                       <div className="divide-y divide-gray-100">
+                         {rows.map((row, rowIdx) => {
+                           if (row.kind === 'single') {
+                             const line = sorted[row.idx];
+                             const isDebit = (line.type || "").toUpperCase() === "DEBIT";
+                             const orderRef = line.orderNumber || line.orderId;
+                             const dateLabel = formatDate(line.paymentDate || line.orderDate || line.date || "");
+                             const method = line.paymentMethod || "";
+                             const amount = Number(line.amount ?? 0);
+                             const balance = Number(line.runningBalance ?? 0);
+                             return (
+                               <div key={rowIdx} className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_110px_110px] gap-x-4 px-5 py-3.5 items-center hover:bg-gray-50/60 transition-colors">
+                                 <div className="flex items-center gap-3 min-w-0">
+                                   <div className={cn("h-9 w-9 shrink-0 rounded-full flex items-center justify-center", isDebit ? "bg-orange-50" : "bg-green-50")}>
+                                     {isDebit ? <Package className="h-4 w-4 text-orange-600" /> : <Banknote className="h-4 w-4 text-green-600" />}
+                                   </div>
+                                   <div className="min-w-0">
+                                     <p className="text-sm font-semibold text-gray-900">{isDebit ? "Goods Supplied" : "Payment Received"}</p>
+                                     <p className="text-xs text-gray-500">
+                                       {orderRef && <span>Order #{orderRef}</span>}
+                                       {method && <span> · {method}</span>}
+                                       {dateLabel && <span> · {dateLabel}</span>}
+                                     </p>
+                                   </div>
+                                 </div>
+                                 <p className={cn("text-sm font-bold text-right tabular-nums", isDebit ? "text-red-600" : "text-green-600")}>
+                                   {isDebit ? "+" : "−"}{formatAmount(amount)}
+                                 </p>
+                                 <p className="hidden sm:block text-sm font-medium text-gray-700 text-right tabular-nums">
+                                   ₹{balance.toLocaleString("en-IN")}
+                                 </p>
+                               </div>
+                             );
+                           }
+
+                           const debit = sorted[row.debitIdx];
+                           const credits = row.creditIdxs.map((j: number) => sorted[j]);
+                           const orderRef = debit.orderNumber || debit.orderId;
+                           const dateLabel = formatDate(debit.paymentDate || debit.orderDate || debit.date || "");
+                           const creditTotal = credits.reduce((sum: number, c: any) => sum + Number(c.amount ?? 0), 0);
+                           const debitAmount = Number(debit.amount ?? 0);
+                           const fullBill = debitAmount + creditTotal;
+                           const balance = Number(debit.runningBalance ?? 0);
+                           const methods = [...new Set(credits.map((c: any) => c.paymentMethod).filter(Boolean))].join(", ");
+                           return (
+                             <div key={rowIdx} className="px-5 py-3.5 space-y-2">
+                               <div className="flex items-center gap-2">
+                                 <Package className="h-4 w-4 text-orange-600 shrink-0" />
+                                 <span className="text-sm font-semibold text-gray-900">Goods Supplied</span>
+                                 <span className="text-xs text-gray-400">· Order #{orderRef} · {dateLabel}</span>
+                               </div>
+                               <div className="ml-7 rounded-lg border border-gray-100 overflow-hidden">
+                                 <div className="flex items-center justify-between px-4 py-2.5 text-sm bg-white">
+                                   <span className="text-gray-600">Full bill</span>
+                                   <span className="font-medium text-gray-900 tabular-nums">{formatAmount(fullBill)}</span>
+                                 </div>
+                                 <div className="flex items-center justify-between px-4 py-2.5 text-sm bg-white border-t border-gray-100">
+                                   <span className="text-green-700">Paid at acceptance{methods ? ` (${methods})` : ""}</span>
+                                   <span className="font-medium text-green-700 tabular-nums">−{formatAmount(creditTotal)}</span>
+                                 </div>
+                                 <div className="flex items-center justify-between px-4 py-2.5 text-sm font-semibold bg-orange-50/60 border-t border-orange-100">
+                                   <span className="text-orange-800">Remaining on credit</span>
+                                   <div className="flex items-center gap-8">
+                                     <span className="text-red-600 tabular-nums">+{formatAmount(debitAmount)}</span>
+                                     <span className="text-gray-700 tabular-nums w-[90px] text-right">₹{balance.toLocaleString("en-IN")}</span>
+                                   </div>
+                                 </div>
+                               </div>
                              </div>
-                             <div className="text-left sm:text-right shrink-0">
-                               <p className={cn("text-lg font-bold", isDebit ? "text-red-600" : "text-green-600")}>
-                                 {isDebit ? "+" : "−"} {formatAmount(Number(line.amount ?? 0))}
-                               </p>
-                               <p className="text-xs text-gray-500 mt-1">Balance after this: {formatAmount(Number(line.runningBalance ?? 0))}</p>
-                             </div>
-                           </CardContent>
-                         </Card>
-                       );
-                     })}
-                   </div>
-                 )}
+                           );
+                         })}
+                       </div>
+                     </Card>
+                   );
+                 })()}
               </TabsContent>
 
               <TabsContent value="insights" className="mt-0">

@@ -6,6 +6,7 @@ class CartQtyControl extends StatelessWidget {
   final VoidCallback onDecrement;
   final VoidCallback onIncrement;
   final bool compact;
+  final int max;
 
   const CartQtyControl({
     super.key,
@@ -13,6 +14,7 @@ class CartQtyControl extends StatelessWidget {
     required this.onDecrement,
     required this.onIncrement,
     this.compact = false,
+    this.max = 9999,
   });
 
   @override
@@ -51,7 +53,7 @@ class CartQtyControl extends StatelessWidget {
             icon: Icons.add,
             size: btnSize,
             iconSize: iconSize,
-            onPressed: onIncrement,
+            onPressed: quantity >= max ? null : onIncrement,
           ),
         ],
       ),
@@ -63,7 +65,7 @@ class _QtyBtn extends StatelessWidget {
   final IconData icon;
   final double size;
   final double iconSize;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   const _QtyBtn({
     required this.icon,
@@ -74,6 +76,7 @@ class _QtyBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final disabled = onPressed == null;
     return SizedBox(
       width: size,
       height: size,
@@ -82,7 +85,11 @@ class _QtyBtn extends StatelessWidget {
         child: InkWell(
           onTap: onPressed,
           borderRadius: BorderRadius.circular(10),
-          child: Icon(icon, size: iconSize, color: const Color(0xFFFF7A00)),
+          child: Icon(
+            icon,
+            size: iconSize,
+            color: disabled ? const Color(0xFFD4D4D4) : const Color(0xFFFF7A00),
+          ),
         ),
       ),
     );

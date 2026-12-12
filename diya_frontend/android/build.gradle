@@ -1,5 +1,5 @@
 plugins {
-    id "org.jetbrains.kotlin.android" version "1.9.23" apply false
+    id "org.jetbrains.kotlin.android" version "2.4.20" apply false
 }
 allprojects {
     repositories {
@@ -8,14 +8,23 @@ allprojects {
     }
 }
 
-rootProject.buildDir = "../build"
+rootProject.layout.buildDirectory.set(file("../build"))
 subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir(project.name))
 }
 subprojects {
     project.evaluationDependsOn(":app")
 }
 
+allprojects {
+    pluginManager.withPlugin('com.android.library') {
+        android { compileSdk = 36 }
+    }
+    pluginManager.withPlugin('com.android.application') {
+        android { compileSdk = 36 }
+    }
+}
+
 tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+    delete rootProject.layout.buildDirectory
 }

@@ -1,4 +1,4 @@
-import { MapPin, CalendarRange } from "lucide-react";
+import { CalendarRange } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/select";
 import { KPI_PERIOD_OPTIONS, type KpiTimePeriod } from "@/lib/kpiPeriod";
 import { cn } from "@/lib/utils";
+import { RegionCombobox } from "@/components/ui/RegionCombobox";
 
 const FILTER_TRIGGER_CLASS =
   "h-9 w-full min-w-[9.5rem] sm:w-[10.75rem] bg-gray-50/80 border-gray-200 text-sm font-medium shrink-0";
@@ -45,20 +46,13 @@ export function AnalyticsCardFilters({
       )}
     >
       {showRegion ? (
-        <Select value={region} onValueChange={onRegionChange} disabled={regionsLoading}>
-          <SelectTrigger className={FILTER_TRIGGER_CLASS} aria-label="Region filter">
-            <MapPin className="h-3.5 w-3.5 text-primary shrink-0 mr-1.5" aria-hidden />
-            <SelectValue placeholder={regionsLoading ? "Loading…" : "All regions"} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All regions</SelectItem>
-            {regions.map((r) => (
-              <SelectItem key={r} value={r}>
-                {r}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <RegionCombobox
+          regions={regions}
+          value={region}
+          onValueChange={onRegionChange}
+          disabled={regionsLoading}
+          className="h-9 w-full min-w-[9.5rem] sm:w-[10.75rem]"
+        />
       ) : null}
 
       {showPeriod ? (

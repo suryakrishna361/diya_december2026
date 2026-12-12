@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -307,18 +308,16 @@ public class ProductService {
             UUID subcategoryId) {
 
         Wholesaler wholesaler = resolveWholesaler(identifier, authType);
-        Pageable pageable = PageRequest.of(page, size);
+        Pageable pageable = PageRequest.of(page, size, Sort.by("name").ascending());
 
         Page<Product> productsPage;
 
-        // ✅ FIX: if subcategoryId is present, use it (needed for showing products under
-        // subcategory)
         if (subcategoryId != null) {
             productsPage = productRepository.findByWholesalerIdAndSubcategoryIdAndDeletedFalse(
                     wholesaler.getId(), subcategoryId, pageable);
         } else if (categoryId != null) {
-            // ✅ Category view should NOT include subcategory products (prevents hierarchy duplication)
-            productsPage = productRepository.findByWholesalerIdAndCategoryIdAndSubcategoryIsNullAndDeletedFalse(
+            // Include all products in category (with or without subcategory)
+            productsPage = productRepository.findByWholesalerIdAndCategoryIdAndDeletedFalse(
                     wholesaler.getId(), categoryId, pageable);
         } else if (search != null && !search.isBlank()) {
             productsPage = productRepository.searchByWholesalerDeletedFalse(

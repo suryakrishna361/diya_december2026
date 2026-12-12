@@ -73,9 +73,12 @@ public class InvoiceService {
         List<InvoiceItem> itemsToSave = new ArrayList<>();
 
         for (OrderItem oi : order.getOrderItems()) {
-            UUID productId = oi.getProduct() != null ? oi.getProduct().getId() : oi.getProductIdSnapshot();
-            Product product = productRepository.findById(productId)
-                    .orElseThrow(() -> new RuntimeException("Product not found: " + productId));
+            UUID productId = oi.getProductIdSnapshot() != null
+                    ? oi.getProductIdSnapshot()
+                    : (oi.getProduct() != null ? oi.getProduct().getId() : null);
+            if (productId == null) continue;
+            Product product = productRepository.findById(productId).orElse(null);
+            if (product == null) continue;
 
             int qty = oi.getQty() != null ? oi.getQty() : 0;
             if (qty <= 0) continue;
@@ -85,13 +88,7 @@ public class InvoiceService {
                     ? product.getUnitsPerSelling() : 1;
             BigDecimal qtyBase = qtySelling.multiply(BigDecimal.valueOf(unitsPerSelling));
 
-            int stock = product.getStock() != null ? product.getStock() : 0;
-            int reserved = product.getReservedStock() != null ? product.getReservedStock() : 0;
-            int available = stock - reserved;
-            if (qtyBase.intValue() > available) {
-                throw new RuntimeException("Insufficient stock for product: " + product.getName()
-                        + " (required base units: " + qtyBase + ", available: " + available + ")");
-            }
+            // Stock was already decremented at order acceptance time; skip re-check here.
 
             BigDecimal rate = oi.getUnitPriceSnapshot() != null ? oi.getUnitPriceSnapshot() : BigDecimal.ZERO;
             BigDecimal taxableValue = qtySelling.multiply(rate).setScale(SCALE, ROUNDING);

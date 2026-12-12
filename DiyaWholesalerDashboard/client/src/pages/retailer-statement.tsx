@@ -7,17 +7,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchRetailerStatement } from "@/services/khatabook";
 import { cn } from "@/lib/utils";
 import { formatINR } from "@/lib/money";
+import { parseApiDate } from "@/lib/date";
 
 function formatDate(dateStr: string) {
-  try {
-    return new Date(dateStr).toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
+  const d = parseApiDate(dateStr);
+  if (!d) return dateStr;
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
 function formatAmount(n: number) {
@@ -101,10 +100,14 @@ export default function RetailerStatementPage() {
                   <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
                     Current Outstanding
                   </p>
-                  <p className="text-2xl font-display font-bold text-gray-900">
-                    {formatAmount(Number(statement.totalOutstanding ?? 0))}
+                  <p className={`text-2xl font-display font-bold ${Number(statement.totalOutstanding ?? 0) < 0 ? "text-green-600" : "text-gray-900"}`}>
+                    {Number(statement.totalOutstanding ?? 0) < 0
+                      ? `Credit: ${formatAmount(Math.abs(Number(statement.totalOutstanding)))}`
+                      : formatAmount(Number(statement.totalOutstanding ?? 0))}
                   </p>
-                  <p className="text-xs text-gray-400 mt-1">Amount you will receive</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    {Number(statement.totalOutstanding ?? 0) < 0 ? "Advance credit held" : "Amount you will receive"}
+                  </p>
                 </div>
                 <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
                   <p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
@@ -134,7 +137,7 @@ export default function RetailerStatementPage() {
           <div>
             <h2 className="text-lg font-semibold text-gray-900 mb-3">Transaction history</h2>
             <p className="text-sm text-gray-500 mb-4">
-              Oldest first, like a khata notebook. Running balance shows amount you will receive after each entry.
+              Newest first. Running balance shows amount you will receive after each entry.
             </p>
 
             {!statement.ledger?.length ? (
@@ -147,7 +150,7 @@ export default function RetailerStatementPage() {
               </Card>
             ) : (
               <div className="space-y-3">
-                {statement.ledger.map((line: any, index: number) => {
+                {[...(statement.ledger as any[])].reverse().map((line: any, index: number) => {
                   const t = (line.type || "").toUpperCase();
                   const isInfo =
                     line.informational === true || t === "ORDER_PAYMENT_INFO";
@@ -155,7 +158,7 @@ export default function RetailerStatementPage() {
                   const label = isInfo
                     ? "Payment at order (informational)"
                     : isDebit
-                      ? "Credit on account"
+                      ? "Order amount"
                       : "Payment received";
                   const amountNum = Number(line.amount ?? 0);
                   const balanceNum = Number(line.runningBalance ?? 0);
@@ -180,7 +183,7 @@ export default function RetailerStatementPage() {
                           <p className="text-sm text-gray-900 mt-0.5">
                             {line.description ||
                               (isDebit
-                                ? "Credit on account"
+                                ? "Order placed"
                                 : isInfo
                                   ? "Cash paid when order was accepted"
                                   : "Payment received")}

@@ -57,6 +57,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { formatINR } from "@/lib/money";
+import { parseApiDate } from "@/lib/date";
 import { getRetailerOutstanding } from "@/services/ledger";
 import { fetchRetailerCreditSummary, type RetailerCreditSummary } from "@/services/retailerCredit";
 import {
@@ -74,18 +75,15 @@ import { mapBackendOrderStatusToUi, wholesalerOrderUiStatusPillClass } from "@/l
 // Format date
 function formatDate(dateString: string | null): string {
   if (!dateString) return "";
-  try {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  } catch (e) {
-    return dateString;
-  }
+  const d = parseApiDate(dateString);
+  if (!d) return dateString;
+  return d.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 // Format amount
@@ -359,14 +357,14 @@ export default function OrderDetail() {
   const dueRaw = order.dueDate as string | null | undefined;
   const dueDateLabel =
     dueRaw && orderCreditDays > 0
-      ? new Date(dueRaw).toLocaleDateString("en-IN", {
+      ? (parseApiDate(dueRaw) ?? new Date(dueRaw)).toLocaleDateString("en-IN", {
           day: "numeric",
           month: "short",
           year: "numeric",
         })
       : orderCreditDays > 0 && order.placedAt
         ? new Date(
-            new Date(order.placedAt).getTime() + orderCreditDays * 86400000
+            (parseApiDate(order.placedAt) ?? new Date(order.placedAt)).getTime() + orderCreditDays * 86400000
           ).toLocaleDateString("en-IN", {
             day: "numeric",
             month: "short",
@@ -418,9 +416,16 @@ export default function OrderDetail() {
     return "PARTIALLY PAID";
   })();
 
-  // For accept dialog calculations
+  // For accept dialog calculations.
+  // Empty paidNow in CASH/UPI mode = full payment (matches backend default when paidNow is null).
+  // This prevents the credit-limit warning and "Credit Days required" from firing incorrectly
+  // before the user has entered any amount (Bug #32).
   const paidNowNum =
-    paymentMode === "CREDIT" ? 0 : Math.max(0, Math.min(orderTotal, Number(paidNow || 0)));
+    paymentMode === "CREDIT"
+      ? 0
+      : paidNow.trim() === ""
+        ? orderTotal
+        : Math.max(0, Math.min(orderTotal, Number(paidNow)));
   const remainingCredit =
     paymentMode === "CREDIT" ? orderTotal : Math.max(0, orderTotal - paidNowNum);
 
@@ -432,8 +437,8 @@ export default function OrderDetail() {
   const dueDateLabelFinal = creditGivenDisplay > 0 ? dueDateLabel : "—";
   const paymentHistory = Array.isArray((order as any).paymentHistory) ? (order as any).paymentHistory : [];
   const paymentHistoryChronological = [...paymentHistory].sort((a: any, b: any) => {
-    const ta = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const tb = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+    const ta = a?.createdAt ? (parseApiDate(a.createdAt)?.getTime() ?? 0) : 0;
+    const tb = b?.createdAt ? (parseApiDate(b.createdAt)?.getTime() ?? 0) : 0;
     return ta - tb;
   });
   let cumulativeForHistory = 0;
@@ -442,7 +447,7 @@ export default function OrderDetail() {
     cumulativeForHistory += amt;
     const remainingAfter = Math.max(0, orderTotal - cumulativeForHistory);
     const dateLabel = p?.createdAt
-      ? new Date(p.createdAt).toLocaleDateString("en-IN", {
+      ? (parseApiDate(p.createdAt) ?? new Date(p.createdAt)).toLocaleDateString("en-IN", {
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -459,7 +464,7 @@ export default function OrderDetail() {
   const lastPayment = paymentHistory.length ? paymentHistory[paymentHistory.length - 1] : null;
   const lastPaymentDateLabel =
     lastPayment?.createdAt
-      ? new Date(lastPayment.createdAt).toLocaleDateString("en-IN", {
+      ? (parseApiDate(lastPayment.createdAt) ?? new Date(lastPayment.createdAt)).toLocaleDateString("en-IN", {
           day: "numeric",
           month: "short",
           year: "numeric",
@@ -471,8 +476,8 @@ export default function OrderDetail() {
     try {
       if (field === "days") {
         const d = parseInt(creditDaysDraft, 10);
-        if (Number.isNaN(d) || d < 0) {
-          toast({ title: "Enter valid credit days", variant: "destructive" });
+        if (Number.isNaN(d) || d < 1) {
+          toast({ title: "Credit days must be at least 1", variant: "destructive" });
           return;
         }
         await patchOrderCredit(orderId, { creditDays: d });
@@ -625,8 +630,11 @@ export default function OrderDetail() {
                           min={1}
                           value={creditDays}
                           onChange={(e) => setCreditDays(e.target.value)}
-                          className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm"
+                          className={`w-full rounded-md border bg-white px-3 py-2 text-sm ${creditDays !== "" && Number(creditDays) <= 0 ? "border-red-400 focus:ring-red-200" : "border-gray-200"}`}
                         />
+                        {creditDays !== "" && Number(creditDays) <= 0 && (
+                          <p className="text-xs text-red-600">Credit days must be at least 1.</p>
+                        )}
                       </div>
                     )}
 
@@ -668,7 +676,7 @@ export default function OrderDetail() {
                       <Button
                         variant="outline"
                         className="border-yellow-200 text-yellow-800 hover:bg-yellow-50 hover:text-yellow-900"
-                        disabled={acceptMutation.isPending || (paymentMode === "CREDIT" && Number(creditDays) <= 0)}
+                        disabled={acceptMutation.isPending || ((paymentMode === "CREDIT" || remainingCredit > 0) && Number(creditDays) <= 0)}
                         onClick={() => {
                           const opts = { force: true, forceCredit: false };
                           pendingAcceptOptsRef.current = opts;
@@ -783,43 +791,47 @@ export default function OrderDetail() {
                         const id = it.orderItemId;
                         const draft = id ? editDraft[id] : undefined;
                         return (
-                          <div key={id ?? it.productNameSnapshot} className="p-4 grid grid-cols-12 gap-3 items-center">
-                            <div className="col-span-6">
+                          <div key={id ?? it.productNameSnapshot} className="p-4 space-y-2 sm:grid sm:grid-cols-12 sm:gap-3 sm:items-center sm:space-y-0">
+                            <div className="sm:col-span-6">
                               <div className="font-medium text-gray-900">{it.productNameSnapshot}</div>
                               <div className="text-xs text-gray-500">{it.unitSnapshot || "pcs"}</div>
                             </div>
-                            <div className="col-span-3">
-                              <label className="block text-xs text-gray-500 mb-1">Qty</label>
-                              <input
-                                type="number"
-                                min={1}
-                                value={draft?.qty ?? ""}
-                                onChange={(e) => {
-                                  if (!id) return;
-                                  setEditDraft((prev) => ({
-                                    ...prev,
-                                    [id]: { ...(prev[id] ?? { qty: "", price: "" }), qty: e.target.value },
-                                  }));
-                                }}
-                                className="w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-sm"
-                              />
-                            </div>
-                            <div className="col-span-3">
-                              <label className="block text-xs text-gray-500 mb-1">Unit Price</label>
-                              <input
-                                type="number"
-                                min={0}
-                                step="0.01"
-                                value={draft?.price ?? ""}
-                                onChange={(e) => {
-                                  if (!id) return;
-                                  setEditDraft((prev) => ({
-                                    ...prev,
-                                    [id]: { ...(prev[id] ?? { qty: "", price: "" }), price: e.target.value },
-                                  }));
-                                }}
-                                className="w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-sm"
-                              />
+                            <div className="flex gap-2 sm:contents">
+                              <div className="flex-1 sm:col-span-3">
+                                <label className="block text-xs text-gray-500 mb-1">Qty</label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  value={draft?.qty ?? ""}
+                                  onKeyDown={(e) => ["e", "E", "+", "-"].includes(e.key) && e.preventDefault()}
+                                  onChange={(e) => {
+                                    if (!id) return;
+                                    setEditDraft((prev) => ({
+                                      ...prev,
+                                      [id]: { ...(prev[id] ?? { qty: "", price: "" }), qty: e.target.value },
+                                    }));
+                                  }}
+                                  className="w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-sm"
+                                />
+                              </div>
+                              <div className="flex-1 sm:col-span-3">
+                                <label className="block text-xs text-gray-500 mb-1">Unit Price</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.01"
+                                  value={draft?.price ?? ""}
+                                  onKeyDown={(e) => ["e", "E", "+", "-"].includes(e.key) && e.preventDefault()}
+                                  onChange={(e) => {
+                                    if (!id) return;
+                                    setEditDraft((prev) => ({
+                                      ...prev,
+                                      [id]: { ...(prev[id] ?? { qty: "", price: "" }), price: e.target.value },
+                                    }));
+                                  }}
+                                  className="w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-sm"
+                                />
+                              </div>
                             </div>
                           </div>
                         );
@@ -974,8 +986,9 @@ export default function OrderDetail() {
                           <Input
                             className="h-7 w-16 text-right text-sm border-orange-200"
                             type="number"
-                            min={0}
+                            min={1}
                             value={creditDaysDraft}
+                            onKeyDown={(e) => ["e", "E", "+", "-"].includes(e.key) && e.preventDefault()}
                             onChange={(e) => setCreditDaysDraft(e.target.value)}
                             autoFocus
                           />
@@ -1118,21 +1131,16 @@ export default function OrderDetail() {
                                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
                                   Inventory
                                 </p>
-                                <div className="flex flex-wrap gap-x-8 gap-y-1 text-sm text-gray-700">
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
                                   <span>
-                                    Stock:{" "}
+                                    In Stock:{" "}
                                     <span className="font-medium text-gray-900">
                                       {item.currentStock ?? 0}
                                     </span>
                                   </span>
+                                  <span className="text-gray-300">→</span>
                                   <span>
-                                    Reserved:{" "}
-                                    <span className="font-medium text-gray-900">
-                                      {item.currentReservedStock ?? 0}
-                                    </span>
-                                  </span>
-                                  <span>
-                                    Available:{" "}
+                                    After Approval:{" "}
                                     <span
                                       className={cn(
                                         "font-medium",

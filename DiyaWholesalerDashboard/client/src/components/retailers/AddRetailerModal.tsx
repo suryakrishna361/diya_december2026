@@ -212,7 +212,7 @@ export function AddRetailerModal({ open, onClose, onCreated }: AddRetailerModalP
         </DialogHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">
-          <form id="add-retailer-form" onSubmit={handleSubmit} className="space-y-4 pb-2">
+          <form id="add-retailer-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
             <div className="space-y-2">
               <Label htmlFor="retailerName">Retailer Name</Label>
               <Input
@@ -406,23 +406,23 @@ export function AddRetailerModal({ open, onClose, onCreated }: AddRetailerModalP
               />
             </div>
 
-            <DialogFooter className="sticky bottom-0 flex-col gap-2 border-t border-border bg-background pt-4 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving || !formValid}>
-                {saving ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  "Save Retailer"
-                )}
-              </Button>
-            </DialogFooter>
           </form>
         </div>
+        <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border bg-background px-6 py-4 sm:flex-row sm:justify-end">
+          <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="add-retailer-form" disabled={saving || !formValid}>
+            {saving ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Saving...
+              </>
+            ) : (
+              "Save Retailer"
+            )}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

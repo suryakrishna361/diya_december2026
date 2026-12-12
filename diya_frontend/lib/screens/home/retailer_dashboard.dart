@@ -342,6 +342,10 @@ class _DashboardBody extends StatelessWidget {
                     final status = (o['status'] ?? '').toString();
                     final placedAt = DateTime.tryParse((o['date'] ?? '').toString()) ??
                         DateTime.tryParse((o['placedAt'] ?? '').toString());
+                    final wholesalerName = (o['wholesalerName'] ?? '').toString().trim();
+                    final avatarLabel = wholesalerName.isNotEmpty
+                        ? wholesalerName.split(' ').take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join()
+                        : (orderNumber.isNotEmpty ? '#${orderNumber.length > 4 ? orderNumber.substring(orderNumber.length - 4) : orderNumber}' : '#');
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -353,18 +357,18 @@ class _DashboardBody extends StatelessWidget {
                               width: 48,
                               height: 48,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF5F5F5),
+                                color: const Color(0xFFFFE7D1),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Center(
                                 child: Text(
-                                  orderNumber.isEmpty ? "#" : "#$orderNumber",
+                                  avatarLabel,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w900,
-                                    color: Color(0xFF737373),
+                                    color: Color(0xFFFF7A00),
                                   ),
                                 ),
                               ),
@@ -375,7 +379,7 @@ class _DashboardBody extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    "Order $orderNumber",
+                                    wholesalerName.isNotEmpty ? wholesalerName : "Order $orderNumber",
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -383,7 +387,18 @@ class _DashboardBody extends StatelessWidget {
                                       color: Color(0xFF171717),
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
+                                  const SizedBox(height: 2),
+                                  if (wholesalerName.isNotEmpty)
+                                    Text(
+                                      "Order #$orderNumber",
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFF525252),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 2),
                                   Text(
                                     fmtDateTime(placedAt),
                                     maxLines: 1,

@@ -1,11 +1,20 @@
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useDashboardActivity } from "@/hooks/useDashboard";
 import { cn } from "@/lib/utils";
 import { AlertCircle, CheckCircle2, Clock, Package, Users } from "lucide-react";
 
+const PAGE_SIZE = 20;
+
 export default function ActivityPage() {
   const { data: activity, isLoading, isError } = useDashboardActivity();
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  const allItems: any[] = Array.isArray(activity) ? activity : [];
+  const visibleItems = allItems.slice(0, visibleCount);
+  const hasMore = visibleCount < allItems.length;
 
   return (
     <div className="space-y-6 pb-2">
@@ -19,7 +28,7 @@ export default function ActivityPage() {
           <CardTitle className="text-base font-semibold flex items-center justify-between">
             Recent Activity
             <Badge variant="secondary" className="text-xs font-normal">
-              Live
+              {allItems.length > 0 ? `${allItems.length} events` : "Live"}
             </Badge>
           </CardTitle>
         </CardHeader>
@@ -34,12 +43,12 @@ export default function ActivityPage() {
                 Could not load activity. Please refresh and try again.
               </div>
             )}
-            {!isLoading && !isError && !activity?.length && (
+            {!isLoading && !isError && !allItems.length && (
               <div className="p-6 text-center text-sm text-gray-500">No activity yet.</div>
             )}
             {!isLoading &&
               !isError &&
-              activity?.map((item: any, index: number) => (
+              visibleItems.map((item: any, index: number) => (
                 <ActivityRow
                   key={index}
                   title={item.title}
@@ -50,6 +59,18 @@ export default function ActivityPage() {
                 />
               ))}
           </div>
+          {!isLoading && !isError && hasMore && (
+            <div className="p-4 text-center border-t border-gray-100">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-gray-500 hover:text-gray-900"
+                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              >
+                Load more ({allItems.length - visibleCount} remaining)
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

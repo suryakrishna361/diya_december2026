@@ -432,15 +432,21 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
               const SizedBox(height: 12),
 
-              DiyaInput(
+              if (mode != 'CASH') ...[
 
-                hintText: 'Reference ID (optional)',
+                DiyaInput(
 
-                controller: referenceController,
+                  hintText: mode == 'UPI'
+                      ? 'UPI Reference ID (required)'
+                      : 'Reference ID (optional)',
 
-                keyboardType: TextInputType.text,
+                  controller: referenceController,
 
-              ),
+                  keyboardType: TextInputType.text,
+
+                ),
+
+              ],
 
               const SizedBox(height: 12),
 
@@ -471,6 +477,18 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                     ScaffoldMessenger.of(sheetContext).showSnackBar(
 
                       const SnackBar(content: Text('Enter a valid amount')),
+
+                    );
+
+                    return;
+
+                  }
+
+                  if (mode == 'UPI' && referenceController.text.trim().isEmpty) {
+
+                    ScaffoldMessenger.of(sheetContext).showSnackBar(
+
+                      const SnackBar(content: Text('UPI Reference ID is required')),
 
                     );
 
@@ -538,40 +556,6 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
 
 
-                    final merged = mergePaymentsById(
-
-                      beforePayments,
-
-                      recorded.isNotEmpty ? [recorded] : const [],
-
-                    );
-
-
-
-                    if (mounted) {
-
-                      setState(() {
-
-                        if (_data != null) {
-
-                          _data = _PaymentsData(
-
-                            outstanding: _data!.outstanding,
-
-                            dueOrders: _data!.dueOrders,
-
-                            payments: merged,
-
-                          );
-
-                        }
-
-                      });
-
-                    }
-
-
-
                     await ref.read(retailerSessionProvider.notifier).sync();
 
                     if (!mounted) return;
@@ -590,7 +574,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
 
 
 
-                    await _load(mergeWith: merged);
+                    await _load();
 
 
 

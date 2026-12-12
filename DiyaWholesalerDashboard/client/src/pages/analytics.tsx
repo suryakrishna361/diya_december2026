@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertCircle, ClipboardList, LineChart, Package, TrendingUp, Users } from "lucide-react";
+import { AlertCircle, ClipboardList, LineChart, Package, TrendingUp, Users, Info } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -19,6 +19,7 @@ import { RankedBarChart } from "@/components/analytics/RankedBarChart";
 import { RegionOrdersBarChart } from "@/components/analytics/RegionOrdersBarChart";
 import { AnalyticsCardFilters } from "@/components/analytics/AnalyticsCardFilters";
 import { CHART_COLORS } from "@/lib/analyticsChart";
+import { parseApiDate } from "@/lib/date";
 import { periodLabel } from "@/lib/analyticsPeriodLabel";
 import { formatINR } from "@/lib/money";
 import type { KpiTimePeriod } from "@/lib/kpiPeriod";
@@ -26,8 +27,8 @@ import type { SalesTrendGranularity, SalesTrendPoint } from "@/services/analytic
 
 function formatDateTime(value: string | null | undefined) {
   if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
+  const d = parseApiDate(value);
+  if (!d) return "—";
   return d.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
@@ -114,6 +115,12 @@ export default function Analytics() {
     };
   });
 
+  const hasNoData =
+    !trendQ.isLoading &&
+    !topProductsQ.isLoading &&
+    (trendQ.data?.totalRevenue ?? 0) === 0 &&
+    (topProductsQ.data?.length ?? 0) === 0;
+
   return (
     <div className="space-y-6 pb-6">
       <div>
@@ -125,6 +132,18 @@ export default function Analytics() {
           Each chart has its own region and date filters so you can compare different views side by side.
         </p>
       </div>
+
+      {hasNoData && (
+        <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+          <Info className="h-4 w-4 mt-0.5 shrink-0 text-blue-500" />
+          <div>
+            <p className="font-medium">No sales data yet</p>
+            <p className="text-blue-700 mt-0.5">
+              Charts will populate once you start accepting orders. Add your product catalog and invite retailers to get started.
+            </p>
+          </div>
+        </div>
+      )}
 
       <InsightCard
         title="Sales trend"

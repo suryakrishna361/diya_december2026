@@ -72,6 +72,8 @@ public class UserController {
         }
         user.setAvatarUrl(url.isEmpty() ? null : url);
         userRepository.save(user);
-        return ResponseEntity.ok(Map.of("avatarUrl", user.getAvatarUrl()));
+        Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("avatarUrl", user.getAvatarUrl());
+        return ResponseEntity.ok(resp);
     }
 }

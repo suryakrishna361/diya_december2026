@@ -7,8 +7,8 @@ plugins {
 
 android {
     namespace = "com.example.diya_frontend"
-    compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    compileSdk = 36
+    ndkVersion = "30.0.16248370"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.diya_frontend"
-        minSdk = 23                           // ✅ important fix
+        minSdkVersion = flutter.minSdkVersion                           // ✅ important fix
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

@@ -1,9 +1,9 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
 import { Layout } from "@/components/layout/Layout";
-import { AuthProvider } from "@/context/AuthContext"; // ✅ ADDED
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 
 import Dashboard from "@/pages/dashboard";
 import Orders from "@/pages/orders";
@@ -22,6 +22,7 @@ import SalesPage from "@/pages/sales";
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/login";
 import SignupFlow from "@/pages/signup";
+import ForgotPasswordPage from "@/pages/forgot-password";
 import NotFound from "@/pages/not-found";
 import AddProductPage from "@/pages/product-new";
 import CategoriesPage from "@/pages/categories";
@@ -31,6 +32,13 @@ import PaymentsPage from "@/pages/payments";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   return <Layout>{children}</Layout>;
+}
+
+function PrivateRoute({ children }: { children: React.ReactNode }) {
+  const { user, authLoaded } = useAuth();
+  if (!authLoaded) return null;
+  if (!user) return <Redirect to="/login" />;
+  return <>{children}</>;
 }
 
 function Router() {
@@ -45,124 +53,87 @@ function Router() {
       <Route path="/landing" component={LandingPage} />
       <Route path="/login" component={LoginPage} />
       <Route path="/signup" component={SignupFlow} />
+      <Route path="/forgot-password" component={ForgotPasswordPage} />
 
       <Route path="/products/new">
-        <AppLayout>
-          <AddProductPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><AddProductPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/products/edit/:id">
-        <AppLayout>
-          <AddProductPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><AddProductPage /></AppLayout></PrivateRoute>
       </Route>
 
       {/* App Routes (Wrapped in Layout) */}
       <Route path="/dashboard">
-        <AppLayout>
-          <Dashboard />
-        </AppLayout>
+        <PrivateRoute><AppLayout><Dashboard /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/activity">
-        <AppLayout>
-          <ActivityPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><ActivityPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/sales">
-        <AppLayout>
-          <SalesPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><SalesPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/connection-requests">
-        <AppLayout>
-          <ConnectionRequestsPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><ConnectionRequestsPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/categories">
-        <AppLayout>
-          <CategoriesPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><CategoriesPage /></AppLayout></PrivateRoute>
       </Route>
 
-      <Route path="/categories/:categoryId" component={CategoryDetailPage} />
+      <Route path="/categories/:categoryId">
+        <PrivateRoute><CategoryDetailPage /></PrivateRoute>
+      </Route>
 
       <Route path="/orders">
-        <AppLayout>
-          <Orders />
-        </AppLayout>
+        <PrivateRoute><AppLayout><Orders /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/orders/:id">
-        {(params) => (
-          <AppLayout>
-            <OrderDetail />
-          </AppLayout>
-        )}
+        <PrivateRoute><AppLayout><OrderDetail /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/invoices/:invoiceId">
-        <AppLayout>
-          <InvoicePreviewPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><InvoicePreviewPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/retailers">
-        <AppLayout>
-          <Retailers />
-        </AppLayout>
+        <PrivateRoute><AppLayout><Retailers /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/retailers/:id">
-        <AppLayout>
-          <RetailerProfile />
-        </AppLayout>
+        <PrivateRoute><AppLayout><RetailerProfile /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/khatabook">
-        <AppLayout>
-          <Khatabook />
-        </AppLayout>
+        <PrivateRoute><AppLayout><Khatabook /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/khatabook/:retailerId">
-        <AppLayout>
-          <RetailerStatementPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><RetailerStatementPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/business">
-        <AppLayout>
-          <MyBusiness />
-        </AppLayout>
+        <PrivateRoute><AppLayout><MyBusiness /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/analytics">
-        <AppLayout>
-          <Analytics />
-        </AppLayout>
+        <PrivateRoute><AppLayout><Analytics /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/profile">
-        <AppLayout>
-          <ProfilePage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><ProfilePage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/settings">
-        <AppLayout>
-          <SettingsPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><SettingsPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route path="/payments">
-        <AppLayout>
-          <PaymentsPage />
-        </AppLayout>
+        <PrivateRoute><AppLayout><PaymentsPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route component={NotFound} />

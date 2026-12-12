@@ -260,7 +260,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           onPressed: () async {
             await ref.read(authProvider.notifier).logout();
             if (context.mounted) {
-              Navigator.pushReplacementNamed(context, '/login');
+              Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
             }
           },
         ),

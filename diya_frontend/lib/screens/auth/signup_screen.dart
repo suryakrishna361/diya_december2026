@@ -14,6 +14,110 @@ class SignupScreen extends ConsumerStatefulWidget {
   ConsumerState<SignupScreen> createState() => _SignupScreenState();
 }
 
+class _PhoneField extends StatelessWidget {
+  final TextEditingController controller;
+  const _PhoneField({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(left: 4, bottom: 6),
+          child: Text(
+            "Mobile Number",
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF404040),
+            ),
+          ),
+        ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 52,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAFAFA),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: const Text(
+                "+91",
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF171717),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextFormField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(10),
+                ],
+                style: const TextStyle(
+                  fontSize: 18,
+                  letterSpacing: 2,
+                  color: Color(0xFF171717),
+                  fontWeight: FontWeight.w600,
+                ),
+                validator: (v) {
+                  final val = (v ?? '').trim();
+                  if (val.isEmpty) return 'Enter mobile number';
+                  if (!RegExp(r'^\d{10}$').hasMatch(val)) {
+                    return 'Enter valid 10-digit mobile number';
+                  }
+                  return null;
+                },
+                decoration: InputDecoration(
+                  hintText: "9876543210",
+                  filled: true,
+                  fillColor: const Color(0xFFFAFAFA),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                        const BorderSide(color: Colors.transparent, width: 2),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                        color: Color(0xFFFF7A00), width: 2),
+                  ),
+                  errorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                        color: Color(0xFFF04343), width: 2),
+                  ),
+                  focusedErrorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                        color: Color(0xFFF04343), width: 2),
+                  ),
+                  errorStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFF04343),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _pageController = PageController();
   int _step = 0;
@@ -441,18 +545,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                                   validator: _validateEmail,
                                 ),
                                 const SizedBox(height: 14),
-                                DiyaInput(
-                                  label: "Mobile Number",
-                                  hintText: "eg : 9876543210",
-                                  controller: _phone,
-                                  keyboardType: TextInputType.phone,
-                                  style: const TextStyle(fontSize: 18, letterSpacing: 2),
-                                  validator: (v) {
-                                    final val = (v ?? '').trim();
-                                    if (val.length != 10) return "Enter valid 10-digit mobile";
-                                    return null;
-                                  },
-                                ),
+                                _PhoneField(controller: _phone),
                                 const SizedBox(height: 14),
                                 DiyaInput(
                                   label: "Password",

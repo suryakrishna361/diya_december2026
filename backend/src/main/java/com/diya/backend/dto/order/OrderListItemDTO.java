@@ -12,8 +12,9 @@ import java.math.BigDecimal;
 public class OrderListItemDTO {
     private String id;         // UUID string (internal)
     private String orderNumber; // Human-friendly order number (display)
-    private String retailerId; // UUID string
-    private String retailer;   // retailer.user.name
+    private String retailerId;    // UUID string
+    private String retailer;      // retailer.user.name (wholesaler-facing)
+    private String wholesalerName; // wholesaler business name (retailer-facing)
     private String location;   // "City, State" or address
     /** Retailer territory label (region) used across dashboard filters. */
     private String region;

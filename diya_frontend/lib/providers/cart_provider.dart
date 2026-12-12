@@ -25,6 +25,7 @@ final cartQuantityProvider = Provider.family<int, String>((ref, productId) {
 
 class CartNotifier extends StateNotifier<AsyncValue<CartDTO?>> {
   final CartService _service;
+  final Map<String, int> _pendingOptimistic = {};
 
   CartNotifier(this._service) : super(const AsyncValue.data(null));
 
@@ -71,21 +72,37 @@ class CartNotifier extends StateNotifier<AsyncValue<CartDTO?>> {
 
     if (current != null) {
       if (quantity <= 0) {
+        _pendingOptimistic.remove(productId);
         _applyOptimisticRemove(productId);
       } else if (current.items.any((i) => i.productId == productId)) {
+        _pendingOptimistic[productId] = quantity;
         _applyOptimisticQuantity(productId, quantity);
       }
     }
 
     try {
-      final CartDTO cart;
+      final CartDTO serverCart;
       if (quantity <= 0) {
-        cart = await _service.removeFromCart(productId: productId);
+        serverCart = await _service.removeFromCart(productId: productId);
       } else {
-        cart = await _service.updateCart(productId: productId, quantity: quantity);
+        serverCart = await _service.updateCart(productId: productId, quantity: quantity);
       }
-      state = AsyncValue.data(cart);
+      _pendingOptimistic.remove(productId);
+      if (_pendingOptimistic.isEmpty) {
+        state = AsyncValue.data(serverCart);
+      } else {
+        // Merge: keep optimistic values for any products still in-flight.
+        final mergedItems = serverCart.items.map((item) {
+          final pending = _pendingOptimistic[item.productId];
+          if (pending != null) {
+            return item.copyWith(quantity: pending, total: item.price * pending);
+          }
+          return item;
+        }).toList();
+        state = AsyncValue.data(_withTotals(serverCart, mergedItems));
+      }
     } catch (e, st) {
+      _pendingOptimistic.remove(productId);
       state = snapshot.hasValue ? snapshot : AsyncValue.error(e, st);
     }
   }

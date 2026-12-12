@@ -176,18 +176,24 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             child: DiyaCard(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Icon(Icons.shopping_cart_outlined, size: 56, color: Color(0xFFA3A3A3)),
-                  SizedBox(height: 10),
-                  Text(
+                children: [
+                  const Icon(Icons.shopping_cart_outlined, size: 56, color: Color(0xFFA3A3A3)),
+                  const SizedBox(height: 10),
+                  const Text(
                     'No items in cart',
                     style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFF171717)),
                   ),
-                  SizedBox(height: 6),
-                  Text(
+                  const SizedBox(height: 6),
+                  const Text(
                     'Add products from the catalogue.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF737373), fontSize: 13),
+                  ),
+                  const SizedBox(height: 16),
+                  DiyaButton(
+                    text: 'Browse Wholesalers',
+                    fullWidth: true,
+                    onPressed: () => Navigator.pushNamed(context, '/wholesalers'),
                   ),
                 ],
               ),

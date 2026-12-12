@@ -50,15 +50,35 @@ class _ConnectedWholesalersScreenState
         // Header
         SliverToBoxAdapter(
           child: Container(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
-            child: const Text(
-              "My Wholesalers",
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-                color: Color(0xFF171717),
-                letterSpacing: -0.4,
-              ),
+            padding: const EdgeInsets.fromLTRB(4, 12, 20, 10),
+            child: Row(
+              children: [
+                if (Navigator.canPop(context))
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: Color(0xFF171717)),
+                    onPressed: () => Navigator.pop(context),
+                    padding: const EdgeInsets.all(8),
+                  )
+                else
+                  const SizedBox(width: 16),
+                const Expanded(
+                  child: Text(
+                    "My Wholesalers",
+                    style: TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF171717),
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.search, size: 18),
+                  label: const Text("Find"),
+                  style: TextButton.styleFrom(foregroundColor: const Color(0xFFFF7A00)),
+                  onPressed: () => Navigator.pushNamed(context, '/connect'),
+                ),
+              ],
             ),
           ),
         ),

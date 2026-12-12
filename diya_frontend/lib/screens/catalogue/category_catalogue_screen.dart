@@ -99,6 +99,9 @@ class CategoryCatalogueScreen extends ConsumerWidget {
               ),
             ],
 
+            // Only show "Products" section when there are root-level products,
+            // or when there are no subcategories (so the user knows the category is empty).
+            if (products.isNotEmpty || subs.isEmpty) ...[
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
@@ -142,6 +145,7 @@ class CategoryCatalogueScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+            ],  // end if (products.isNotEmpty || subs.isEmpty)
           ],
         ),
         ),

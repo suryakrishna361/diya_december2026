@@ -291,7 +291,11 @@ public class OrderService {
                             rn = (shop + " " + user).trim();
                         }
                         String on = o.getOrderNumber() != null ? o.getOrderNumber().toLowerCase() : "";
-                        return rn.contains(q) || on.contains(q);
+                        if (rn.contains(q) || on.contains(q)) return true;
+                        // Also search by product name snapshot in order items
+                        return o.getOrderItems() != null && o.getOrderItems().stream().anyMatch(item ->
+                                item.getProductNameSnapshot() != null
+                                && item.getProductNameSnapshot().toLowerCase().contains(q));
                     })
                     .toList();
         }
@@ -668,11 +672,17 @@ public class OrderService {
             int itemCount = o.getOrderItems() == null ? 0 : o.getOrderItems().size();
             OrderPaymentSummary summary = computeOrderPaymentSummary(o, paidByOrderId);
 
+            String wholesalerBusinessName = "";
+            if (o.getWholesaler() != null && o.getWholesaler().getBusinessName() != null) {
+                wholesalerBusinessName = o.getWholesaler().getBusinessName();
+            }
             return OrderListItemDTO.builder()
                     .id(o.getId().toString())
                     .orderNumber(o.getOrderNumber())
-                    .retailer(retailer.getUser().getName())
-                    .location(retailer.getCity() + ", " + retailer.getState())
+                    .retailer(retailer.getUser() != null ? retailer.getUser().getName() : "")
+                    .wholesalerName(wholesalerBusinessName)
+                    .location(retailer.getCity() != null && retailer.getState() != null
+                            ? retailer.getCity() + ", " + retailer.getState() : "")
                     .amount(o.getTotalAmount() == null ? BigDecimal.ZERO : o.getTotalAmount())
                     .date(o.getPlacedAt() == null ? "" : o.getPlacedAt().toString())
                     .status(o.getStatus() == null ? Order.Status.PLACED.name() : o.getStatus().name())

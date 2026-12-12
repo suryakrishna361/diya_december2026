@@ -81,12 +81,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
     if (activeTab == "delivered") {
       return orders.where((o) {
         final s = o.status.toUpperCase();
-        return s == "DELIVERED" || s == "COMPLETED";
+        return s == "DELIVERED" || s == "COMPLETED" || s == "INVOICED";
       }).toList();
     }
 
     if (activeTab == "partial") {
       return orders.where((o) => o.isPartiallyPaid).toList();
+    }
+
+    if (activeTab == "rejected") {
+      return orders.where((o) {
+        final s = o.status.toUpperCase();
+        return s == "REJECTED" || s == "CANCELLED";
+      }).toList();
     }
 
     return orders;
@@ -101,7 +108,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final svc = OrderService();
     final list = await svc.getRetailerOrders();
 
-    final futures = list.map((li) async {
+    final orders = list.map((li) {
       final orderId = (li["id"] ?? "").toString();
       final status = (li["status"] ?? "PLACED").toString();
       final amount = (li["amount"] as num? ?? 0).toDouble();
@@ -113,47 +120,21 @@ class _OrdersScreenState extends State<OrdersScreen> {
         placedAt = DateTime.tryParse(dateStr);
       }
 
-      String wholesalerName = "Wholesaler";
-      String orderNumber = (li["orderNumber"] ?? "").toString();
-      String paymentStatus = (li["paymentStatus"] ?? "UNPAID").toString();
-      double paidAmount = (li["paidAmount"] as num? ?? 0).toDouble();
-      double outstanding = (li["unpaidAmount"] as num? ??
-              (amount - paidAmount))
-          .toDouble();
+      final wholesalerName = (li["wholesalerName"] ?? "Wholesaler").toString();
+      final rawOrderNumber = (li["orderNumber"] ?? "").toString();
+      final orderNumber = rawOrderNumber.isEmpty ? orderId : rawOrderNumber;
+      final paymentStatus = (li["paymentStatus"] ?? "UNPAID").toString();
+      final paidAmountRaw = (li["paidAmount"] as num? ?? 0).toDouble();
+      final paid = paidAmountRaw < 0 ? 0.0 : paidAmountRaw;
+      double outstanding = (li["unpaidAmount"] as num? ?? (amount - paid)).toDouble();
       if (outstanding < 0) outstanding = 0;
 
-      try {
-        final detail = await svc.getRetailerOrderDetail(orderId);
-
-        final wholesaler = detail["wholesaler"] as Map<String, dynamic>?;
-        wholesalerName = (wholesaler?["businessName"] ?? wholesalerName).toString();
-
-        orderNumber = (detail["orderNumber"] ?? orderNumber).toString();
-        paymentStatus = (detail["paymentStatus"] ?? paymentStatus).toString();
-        paidAmount = (detail["paidAmount"] as num? ?? paidAmount).toDouble();
-        outstanding = (detail["outstandingAmount"] as num? ??
-                detail["unpaidAmount"] as num? ??
-                outstanding)
-            .toDouble();
-        if (outstanding < 0) outstanding = 0;
-
-        final placedAtStr = (detail["placedAt"] ?? "").toString();
-        final parsedPlacedAt = DateTime.tryParse(placedAtStr);
-        if (parsedPlacedAt != null) placedAt = parsedPlacedAt;
-      } catch (_) {
-        if (orderNumber.isEmpty) orderNumber = orderId;
-      }
-
-      final displayOrderNumber = orderNumber.isEmpty ? orderId : orderNumber;
-      final paid = paidAmount < 0 ? 0.0 : paidAmount;
-      final isPartial = !_isExcludedFromDue(status) &&
-          outstanding > 0.01 &&
-          paid > 0.01;
+      final isPartial = !_isExcludedFromDue(status) && outstanding > 0.01 && paid > 0.01;
 
       return _UiOrder(
         id: orderId,
         wholesalerName: wholesalerName,
-        orderNumber: displayOrderNumber,
+        orderNumber: orderNumber,
         placedAt: placedAt,
         status: status,
         amount: amount,
@@ -161,12 +142,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
         paymentStatus: paymentStatus,
         paidAmount: paid,
         outstandingAmount: outstanding,
-        isPartiallyPaid: isPartial ||
-            paymentStatus.toUpperCase() == "PARTIAL",
+        isPartiallyPaid: isPartial || paymentStatus.toUpperCase() == "PARTIAL",
       );
     }).toList();
 
-    final orders = await Future.wait(futures);
     orders.sort((a, b) {
       final ad = a.placedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
       final bd = b.placedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -211,6 +190,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   label: "Completed",
                   active: activeTab == "delivered",
                   onTap: () => setState(() => activeTab = "delivered"),
+                ),
+                _TabChip(
+                  label: "Rejected",
+                  active: activeTab == "rejected",
+                  onTap: () => setState(() => activeTab = "rejected"),
                 ),
               ],
             ),

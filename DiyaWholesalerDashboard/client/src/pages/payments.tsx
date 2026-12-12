@@ -21,16 +21,14 @@ import {
   type PendingPayment,
 } from "@/services/payments";
 import { formatINR } from "@/lib/money";
+import { formatApiDateTime, parseApiDate } from "@/lib/date";
 
 function formatMoney(amount: number | null | undefined) {
   return formatINR(amount ?? 0);
 }
 
 function formatDate(dateString?: string | null) {
-  if (!dateString) return "";
-  const d = new Date(dateString);
-  if (Number.isNaN(d.getTime())) return dateString;
-  return d.toLocaleString("en-IN", {
+  return formatApiDateTime(dateString, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -83,7 +81,11 @@ export default function PaymentsPage() {
   const pendingCount = pending?.length ?? 0;
 
   const rows = useMemo(() => {
-    return (pending ?? []) as PendingPayment[];
+    return [...((pending ?? []) as PendingPayment[])].sort((a, b) => {
+      const ta = a.createdAt ? (parseApiDate(a.createdAt)?.getTime() ?? 0) : 0;
+      const tb = b.createdAt ? (parseApiDate(b.createdAt)?.getTime() ?? 0) : 0;
+      return tb - ta;
+    });
   }, [pending]);
 
   return (

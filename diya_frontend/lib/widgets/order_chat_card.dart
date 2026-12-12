@@ -179,7 +179,7 @@ class OrderChatCard extends StatelessWidget {
     final bg = switch (s) {
       "PLACED" => const Color(0xFFFFE7D1),
       "ACCEPTED" || "PACKING" || "DISPATCHED" => const Color(0xFFE0F2FE),
-      "DELIVERED" || "COMPLETED" => const Color(0xFFDCFCE7),
+      "DELIVERED" || "COMPLETED" || "INVOICED" => const Color(0xFFDCFCE7),
       "REJECTED" || "CANCELLED" => const Color(0xFFFEE2E2),
       _ => const Color(0xFFF5F5F5),
     };
@@ -187,7 +187,7 @@ class OrderChatCard extends StatelessWidget {
     final fg = switch (s) {
       "PLACED" => const Color(0xFFFF7A00),
       "ACCEPTED" || "PACKING" || "DISPATCHED" => const Color(0xFF0369A1),
-      "DELIVERED" || "COMPLETED" => const Color(0xFF16A34A),
+      "DELIVERED" || "COMPLETED" || "INVOICED" => const Color(0xFF16A34A),
       "REJECTED" || "CANCELLED" => const Color(0xFFDC2626),
       _ => const Color(0xFF404040),
     };

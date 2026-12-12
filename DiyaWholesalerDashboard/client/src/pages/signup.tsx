@@ -350,11 +350,19 @@ const data = res.data;
       toast({ title: "Success", description: "Account created successfully!" });
       setLocation("/login");
 
-    } catch (err) {
+    } catch (err: any) {
+      const msg: string = err?.response?.data?.message || err?.message || "";
+      const isAlreadyExists =
+        msg.toLowerCase().includes("already") ||
+        msg.toLowerCase().includes("exists") ||
+        msg.toLowerCase().includes("duplicate") ||
+        err?.response?.status === 409;
       toast({
-        title: "Server Error",
-        description: "Try again later.",
-        variant: "destructive"
+        title: isAlreadyExists ? "Account Already Exists" : "Signup Failed",
+        description: isAlreadyExists
+          ? "An account with this phone number or email already exists. Please login instead."
+          : msg || "Please try again.",
+        variant: "destructive",
       });
     }
   };

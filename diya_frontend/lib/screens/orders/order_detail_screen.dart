@@ -395,7 +395,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         child: _sectionCard(
                           padding: const EdgeInsets.all(14),
                           child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Expanded(
                                 child: Column(

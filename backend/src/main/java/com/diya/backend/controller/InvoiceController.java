@@ -21,12 +21,16 @@ public class InvoiceController {
     private final TallyVoucherExportService tallyVoucherExportService;
 
     @PostMapping("/{orderId}/finalize")
-    public ResponseEntity<InvoiceFinalizeResponse> finalize(
-            @PathVariable UUID orderId) {
+    public ResponseEntity<?> finalize(@PathVariable UUID orderId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String identifier = auth.getName();
-        InvoiceFinalizeResponse response = invoiceService.finalizeInvoice(identifier, orderId);
-        return ResponseEntity.ok(response);
+        try {
+            InvoiceFinalizeResponse response = invoiceService.finalizeInvoice(identifier, orderId);
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(java.util.Map.of("message", e.getMessage() != null ? e.getMessage() : "Failed to generate invoice"));
+        }
     }
 
     @GetMapping("/{invoiceId}")

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
-import { ArrowLeft, Plus, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Loader2, Pencil, Trash2, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import {
   fetchCategories,
   renameCategory,
   renameSubcategory,
+  deleteSubcategory,
 } from "@/services/category";
 
 type SubCategory = {
@@ -46,6 +47,11 @@ export default function CategoryDetailPage() {
 
   const [subImageUploadingId, setSubImageUploadingId] = useState<string | null>(null);
   const [subImageProgress, setSubImageProgress] = useState(0);
+
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editingSubName, setEditingSubName] = useState("");
+  const [renamingSubId, setRenamingSubId] = useState<string | null>(null);
+  const [deletingSubId, setDeletingSubId] = useState<string | null>(null);
 
   async function load() {
     try {
@@ -121,6 +127,39 @@ export default function CategoryDetailPage() {
       });
     } finally {
       setSubImageUploadingId(null);
+    }
+  }
+
+  async function handleRenameSubcategory(sub: SubCategory) {
+    const trimmed = editingSubName.trim();
+    if (!trimmed || trimmed === sub.name) {
+      setEditingSubId(null);
+      return;
+    }
+    setRenamingSubId(sub.id);
+    try {
+      await renameSubcategory(sub.id, trimmed, sub.imageUrl ?? undefined);
+      toast({ title: "Subcategory renamed", className: "bg-green-50 border-green-200 text-green-800" });
+      setEditingSubId(null);
+      await load();
+    } catch (e: any) {
+      toast({ title: "Rename failed", description: e?.response?.data?.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setRenamingSubId(null);
+    }
+  }
+
+  async function handleDeleteSubcategory(sub: SubCategory) {
+    if (!window.confirm(`Delete subcategory "${sub.name}"? This cannot be undone.`)) return;
+    setDeletingSubId(sub.id);
+    try {
+      await deleteSubcategory(sub.id);
+      toast({ title: "Subcategory deleted", className: "bg-green-50 border-green-200 text-green-800" });
+      await load();
+    } catch (e: any) {
+      toast({ title: "Delete failed", description: e?.response?.data?.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setDeletingSubId(null);
     }
   }
 
@@ -273,22 +312,54 @@ export default function CategoryDetailPage() {
                 {subcategories.map((s) => (
                   <div
                     key={s.id}
-                    className="border rounded-md px-4 py-2 bg-white hover:bg-gray-50 flex justify-between"
+                    className="border rounded-md px-4 py-3 bg-white hover:bg-gray-50 flex flex-col sm:flex-row sm:items-center gap-2"
                   >
-                    <span className="font-medium flex items-center gap-3">
-                      <span className="h-8 w-8 rounded-md bg-gray-100 overflow-hidden flex items-center justify-center">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className="h-8 w-8 rounded-md bg-gray-100 overflow-hidden flex items-center justify-center shrink-0">
                         {s.imageUrl ? (
                           <img src={s.imageUrl} alt={s.name} className="h-full w-full object-cover" />
                         ) : (
-                          <span className="text-[10px] font-semibold text-gray-400">No Image</span>
+                          <span className="text-[10px] font-semibold text-gray-400">No img</span>
                         )}
                       </span>
-                      {s.name}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <label className="text-xs text-gray-400">
-                        (Products will group under this)
-                      </label>
+                      {editingSubId === s.id ? (
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <Input
+                            value={editingSubName}
+                            onChange={(e) => setEditingSubName(e.target.value)}
+                            className="h-8 text-sm"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") handleRenameSubcategory(s);
+                              if (e.key === "Escape") setEditingSubId(null);
+                            }}
+                            autoFocus
+                          />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-green-600"
+                            disabled={renamingSubId === s.id}
+                            onClick={() => handleRenameSubcategory(s)}
+                          >
+                            {renamingSubId === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-gray-400"
+                            onClick={() => setEditingSubId(null)}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="font-medium truncate">{s.name}</span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
                       <input
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
@@ -312,6 +383,32 @@ export default function CategoryDetailPage() {
                           : s.imageUrl
                           ? "Change image"
                           : "Upload image"}
+                      </Button>
+                      {editingSubId !== s.id && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Rename"
+                          onClick={() => {
+                            setEditingSubId(s.id);
+                            setEditingSubName(s.name);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-8 w-8 text-red-500 hover:text-red-700 hover:border-red-300"
+                        title="Delete"
+                        disabled={deletingSubId === s.id}
+                        onClick={() => handleDeleteSubcategory(s)}
+                      >
+                        {deletingSubId === s.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                       </Button>
                     </div>
                   </div>

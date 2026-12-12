@@ -72,6 +72,7 @@ export function Sidebar({ isCollapsed }: SidebarProps) {
           return (
             <Link key={item.name} href={item.href}>
               <div
+                title={isCollapsed ? item.name : undefined}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer group",
                   isCollapsed && "justify-center px-2",
@@ -96,6 +97,7 @@ export function Sidebar({ isCollapsed }: SidebarProps) {
       <div className="p-4 border-t border-gray-100">
         <button
           onClick={handleSignOut}
+          title={isCollapsed ? "Sign Out" : undefined}
           className={cn(
             "flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors",
             isCollapsed && "justify-center px-2"

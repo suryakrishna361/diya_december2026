@@ -1,0 +1,435 @@
+{
+  "meta": {
+    "generatedAt": "2026-09-28T17:51:30.451Z",
+    "rangeLabel": "all",
+    "agents": [
+      "claude"
+    ],
+    "projectFilter": "all",
+    "totals": {
+      "sessions": 1,
+      "durationMs": 101865,
+      "turns": 50,
+      "files": 39,
+      "netLines": 2481,
+      "toolCallsTotal": 78,
+      "toolSuccessRate": 100,
+      "totalCostUSD": 5.2492062,
+      "cacheReadCostUSD": 1.2454572,
+      "pricedSessions": 1
+    },
+    "unpricedModels": [],
+    "coverage": [
+      {
+        "agentName": "claude",
+        "total": 1,
+        "priced": 1,
+        "withLog": 1
+      }
+    ],
+    "periodStart": "2026-09-28T17:49:00.555Z",
+    "periodEnd": "2026-09-28T17:50:42.420Z"
+  },
+  "sessions": [
+    {
+      "sessionId": "44b1eeed-dec9-455f-a5ce-b623040ce203",
+      "agentName": "claude",
+      "provider": "ai-run-sso",
+      "title": "claude init",
+      "project": "C:\\Users\\VankadaraVenkataSuma\\Downloads\\DIYA-fullsystem",
+      "branch": "main",
+      "startTime": 1790617740555,
+      "durationMs": 101865,
+      "turns": 50,
+      "fileOps": 39,
+      "linesAdded": 2507,
+      "linesRemoved": 26,
+      "linesModified": 0,
+      "netLines": 2481,
+      "filesChanged": 9,
+      "filesWritten": 9,
+      "filesEdited": 1,
+      "toolCallsTotal": 78,
+      "toolCallsSuccess": 78,
+      "toolCallsFailure": 0,
+      "models": [
+        "claude-sonnet-4-6"
+      ],
+      "languages": [
+        "markdown",
+        "json",
+        "yaml",
+        "typescript",
+        "java"
+      ],
+      "tools": [
+        {
+          "toolName": "Read",
+          "totalCalls": 37,
+          "successCount": 37,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "TaskUpdate",
+          "totalCalls": 10,
+          "successCount": 10,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "Glob",
+          "totalCalls": 9,
+          "successCount": 9,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "Write",
+          "totalCalls": 9,
+          "successCount": 9,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "TaskCreate",
+          "totalCalls": 5,
+          "successCount": 5,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "Edit",
+          "totalCalls": 3,
+          "successCount": 3,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "Agent",
+          "totalCalls": 2,
+          "successCount": 2,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "Bash",
+          "totalCalls": 2,
+          "successCount": 2,
+          "failureCount": 0,
+          "successRate": 100
+        },
+        {
+          "toolName": "Skill",
+          "totalCalls": 1,
+          "successCount": 1,
+          "failureCount": 0,
+          "successRate": 100
+        }
+      ],
+      "tokens": {
+        "input": 2315,
+        "output": 57368,
+        "cacheRead": 4151524,
+        "cacheCreation": 522714,
+        "cacheCreation1h": 522714,
+        "total": 4733921
+      },
+      "costUSD": 5.2492062,
+      "cacheReadCostUSD": 1.2454572,
+      "perModelCost": [
+        {
+          "model": "claude-sonnet-4-6",
+          "tokens": {
+            "input": 2315,
+            "output": 57368,
+            "cacheRead": 4151524,
+            "cacheCreation": 522714,
+            "cacheCreation1h": 522714,
+            "total": 4733921
+          },
+          "costUSD": 5.2492062,
+          "unpriced": false
+        }
+      ],
+      "hadLog": true,
+      "agentSessionFile": "C:\\Users\\VankadaraVenkataSuma\\.claude\\projects\\C--Users-VankadaraVenkataSuma-Downloads-DIYA-fullsystem\\6a439d15-48b0-4405-a9a6-37e77c62a48b.jsonl",
+      "costSeries": [
+        {
+          "t": 1790616147192,
+          "cost": 0.232662,
+          "tokens": 38642
+        },
+        {
+          "t": 1790616152373,
+          "cost": 0.2493354,
+          "tokens": 77821
+        },
+        {
+          "t": 1790616161119,
+          "cost": 0.5751306,
+          "tokens": 171429
+        },
+        {
+          "t": 1790616165391,
+          "cost": 0.7256058,
+          "tokens": 229811
+        },
+        {
+          "t": 1790616169272,
+          "cost": 0.8865786,
+          "tokens": 304344
+        },
+        {
+          "t": 1790616173616,
+          "cost": 1.0077369,
+          "tokens": 379518
+        },
+        {
+          "t": 1790616211097,
+          "cost": 1.1180421,
+          "tokens": 535908
+        },
+        {
+          "t": 1790616225936,
+          "cost": 1.1596995,
+          "tokens": 616136
+        },
+        {
+          "t": 1790616403393,
+          "cost": 1.19055,
+          "tokens": 696757
+        },
+        {
+          "t": 1790616413919,
+          "cost": 1.3704918,
+          "tokens": 798021
+        },
+        {
+          "t": 1790616445425,
+          "cost": 1.9025238,
+          "tokens": 884439
+        },
+        {
+          "t": 1790616459746,
+          "cost": 1.964652,
+          "tokens": 988471
+        },
+        {
+          "t": 1790616464743,
+          "cost": 1.9970004,
+          "tokens": 1009965
+        },
+        {
+          "t": 1790616469637,
+          "cost": 2.1969915,
+          "tokens": 1062748
+        },
+        {
+          "t": 1790616497794,
+          "cost": 2.4797988,
+          "tokens": 1174325
+        },
+        {
+          "t": 1790616515220,
+          "cost": 2.5429563,
+          "tokens": 1281194
+        },
+        {
+          "t": 1790616522772,
+          "cost": 2.7289422,
+          "tokens": 1388237
+        },
+        {
+          "t": 1790616526588,
+          "cost": 2.7691818,
+          "tokens": 1495429
+        },
+        {
+          "t": 1790616533232,
+          "cost": 2.8413489,
+          "tokens": 1710343
+        },
+        {
+          "t": 1790616536102,
+          "cost": 2.8757415,
+          "tokens": 1817993
+        },
+        {
+          "t": 1790616579185,
+          "cost": 2.9620719,
+          "tokens": 1929096
+        },
+        {
+          "t": 1790616622739,
+          "cost": 3.017256,
+          "tokens": 2040390
+        },
+        {
+          "t": 1790616674240,
+          "cost": 3.1991718,
+          "tokens": 2271994
+        },
+        {
+          "t": 1790616745162,
+          "cost": 3.3475572,
+          "tokens": 2393713
+        },
+        {
+          "t": 1790616748251,
+          "cost": 3.4191462,
+          "tokens": 2515629
+        },
+        {
+          "t": 1790616786305,
+          "cost": 3.5265942,
+          "tokens": 2642266
+        },
+        {
+          "t": 1790616840346,
+          "cost": 3.7978512,
+          "tokens": 2905748
+        },
+        {
+          "t": 1790616890068,
+          "cost": 3.9211818,
+          "tokens": 3041263
+        },
+        {
+          "t": 1790616893255,
+          "cost": 3.9849621,
+          "tokens": 3176914
+        },
+        {
+          "t": 1790616909320,
+          "cost": 4.0584618,
+          "tokens": 3313341
+        },
+        {
+          "t": 1790617199713,
+          "cost": 4.1674134,
+          "tokens": 3588591
+        },
+        {
+          "t": 1790617234501,
+          "cost": 4.2708999,
+          "tokens": 3731072
+        },
+        {
+          "t": 1790617240983,
+          "cost": 4.335306,
+          "tokens": 3873919
+        },
+        {
+          "t": 1790617483848,
+          "cost": 4.4834943,
+          "tokens": 4021892
+        },
+        {
+          "t": 1790617672776,
+          "cost": 4.6568742,
+          "tokens": 4320463
+        },
+        {
+          "t": 1790617792954,
+          "cost": 4.9063644,
+          "tokens": 4388647
+        },
+        {
+          "t": 1790617796472,
+          "cost": 5.1165546,
+          "tokens": 4457085
+        },
+        {
+          "t": 1790617800552,
+          "cost": 5.1686544,
+          "tokens": 4525792
+        },
+        {
+          "t": 1790617832317,
+          "cost": 5.2227852,
+          "tokens": 4664228
+        },
+        {
+          "t": 1790617842420,
+          "cost": 5.2492062,
+          "tokens": 4733921
+        }
+      ],
+      "dispatches": [
+        {
+          "kind": "skill",
+          "name": "init",
+          "start": 1790616147192,
+          "durationMs": 23,
+          "costUSD": 0.232662,
+          "tokens": {
+            "input": 3,
+            "output": 91,
+            "cacheRead": 0,
+            "cacheCreation": 38548,
+            "cacheCreation1h": 38548,
+            "total": 38642
+          }
+        },
+        {
+          "kind": "agent",
+          "name": "agent",
+          "start": 1790616413919,
+          "durationMs": 32779,
+          "costUSD": 0.532032,
+          "tokens": {
+            "input": 2215,
+            "output": 2241,
+            "cacheRead": 0,
+            "cacheCreation": 81962,
+            "cacheCreation1h": 81962,
+            "total": 86418
+          },
+          "tools": [
+            {
+              "name": "Read",
+              "calls": 8
+            }
+          ]
+        },
+        {
+          "kind": "agent",
+          "name": "agent",
+          "start": 1790616459746,
+          "durationMs": 40016,
+          "costUSD": 0.5151468,
+          "tokens": {
+            "input": 6,
+            "output": 2812,
+            "cacheRead": 109696,
+            "cacheCreation": 73340,
+            "cacheCreation1h": 73340,
+            "total": 185854
+          },
+          "tools": [
+            {
+              "name": "Read",
+              "calls": 9
+            },
+            {
+              "name": "Glob",
+              "calls": 2
+            }
+          ]
+        }
+      ],
+      "skillInvocations": [
+        {
+          "name": "init",
+          "totalCalls": 1,
+          "successCount": 1,
+          "failureCount": 0
+        }
+      ],
+      "agentInvocations": [],
+      "commandInvocations": [],
+      "sessionSource": "Pure chat"
+    }
+  ]
+}

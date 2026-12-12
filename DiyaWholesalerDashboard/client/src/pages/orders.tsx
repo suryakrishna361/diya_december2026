@@ -23,7 +23,9 @@ import emptyStateImage from "@assets/generated_images/empty_state_illustration_f
 import { fetchOrders, OrderListItem } from "@/services/order";
 import { CreateOrderModal } from "@/components/orders/CreateOrderModal";
 import { formatINR } from "@/lib/money";
+import { parseApiDate } from "@/lib/date";
 import { useRetailerRegions } from "@/hooks/useRetailerRegions";
+import { RegionCombobox } from "@/components/ui/RegionCombobox";
 import {
   normalizeWholesalerOrderListItem,
   wholesalerOrderUiStatusPillClass,
@@ -67,7 +69,6 @@ export default function Orders() {
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef(false);
   const loadingMoreRef = useRef(false);
-  const appendNewCountRef = useRef(0);
 
   const loadOrders = useCallback(
     async (opts: { reset: boolean; pageOverride?: number }) => {
@@ -110,32 +111,19 @@ export default function Orders() {
         );
 
         setOrders((prev) => {
-          if (opts.reset) {
-            appendNewCountRef.current = transformedOrders.length;
-            return transformedOrders;
-          }
+          if (opts.reset) return transformedOrders;
           const seen = new Set(prev.map((o) => o.id).filter(Boolean));
-          let newItems = 0;
           const merged = [...prev];
           for (const o of transformedOrders) {
             if (o.id && !seen.has(o.id)) {
               seen.add(o.id);
               merged.push(o);
-              newItems++;
             }
           }
-          appendNewCountRef.current = newItems;
           return merged;
         });
 
-        const newItems = appendNewCountRef.current;
-        const batchFull = raw.length === pageSize;
-        // Stop if server returned a full batch but nothing new (duplicate page / stuck cursor)
-        if (!opts.reset && batchFull && newItems === 0) {
-          setHasMore(false);
-        } else {
-          setHasMore(batchFull);
-        }
+        setHasMore(raw.length === pageSize);
         lastLoadedPageRef.current = nextPage;
       } catch (e: any) {
         console.error("Failed to load orders:", e);
@@ -253,22 +241,12 @@ export default function Orders() {
             </SelectContent>
           </Select>
           
-          <div className="flex items-center gap-2 bg-white px-2 py-1 rounded-xl shadow-sm border border-gray-100 max-w-full">
-            <MapPinIcon className="h-4 w-4 text-primary shrink-0 ml-1" />
-            <Select value={filterRegion} onValueChange={setFilterRegion} disabled={regionsLoading}>
-              <SelectTrigger className="min-w-[10rem] max-w-[220px] border-0 bg-transparent focus:ring-0 font-medium text-gray-700 shadow-none h-9">
-                <SelectValue placeholder={regionsLoading ? "Loading regions…" : "Region filter"} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Regions</SelectItem>
-                {regions.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <RegionCombobox
+            regions={regions}
+            value={filterRegion}
+            onValueChange={setFilterRegion}
+            disabled={regionsLoading}
+          />
 
           <Select value={dateRange} onValueChange={(v) => setDateRange(v as any)}>
             <SelectTrigger className="w-[150px] bg-gray-50 border-gray-200">
@@ -304,7 +282,7 @@ export default function Orders() {
           orders.map((order) => {
             const StatusIcon = getStatusIcon(order.status);
             const displayOrderNumber = order.orderNumber || "—";
-            const dueDate = order.dueDate ? new Date(order.dueDate) : null;
+            const dueDate = order.dueDate ? parseApiDate(order.dueDate) : null;
             const unpaid = Number(order.unpaidAmount ?? 0);
             const isInactive =
               order.status === "Cancelled" ||
@@ -352,6 +330,20 @@ export default function Orders() {
                             Credit Risk
                           </div>
                         )}
+                        {(() => {
+                          const isTerminal = order.status === "Cancelled" || order.status === "Rejected" || order.status === "Pending";
+                          if (isTerminal) return null;
+                          if (unpaid > 0) return (
+                            <span className="text-xs font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-1 rounded-full whitespace-nowrap tabular-nums">
+                              Balance: {formatAmount(unpaid)}
+                            </span>
+                          );
+                          return (
+                            <span className="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-2 py-1 rounded-full whitespace-nowrap">
+                              Paid ✓
+                            </span>
+                          );
+                        })()}
                         <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border whitespace-nowrap ${getStatusColor(order.status)}`}>
                           <StatusIcon className="h-3 w-3 shrink-0" />
                           {order.status}
