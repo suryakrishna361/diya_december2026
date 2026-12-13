@@ -36,7 +36,8 @@ import {
 import { WHOLESALER_BUSINESS_TYPES } from "@/lib/businessTypes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import avatarImage from "@assets/generated_images/professional_business_avatar_for_a_wholesaler.png";
-import { tallyPing } from "@/services/tally";
+import { tallyPing, getTallySettings, saveTallySettings, type TallySettingsDTO } from "@/services/tally";
+import { useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { mergeAuthProfile } from "@/lib/accountProfile";
 import api from "@/lib/api";
@@ -46,6 +47,7 @@ import { getGstinValidationError, normalizeGstin } from "@/lib/gstin";
 export default function SettingsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
   const { user, setUser } = useAuth();
   const { data, isLoading } = useQuery({
     queryKey: ["wholesaler-settings"],
@@ -59,6 +61,7 @@ export default function SettingsPage() {
   const [gstin, setGstin] = useState("");
   const [gstinTouched, setGstinTouched] = useState(false);
   const [address, setAddress] = useState("");
+  const [state, setState] = useState("");
   const [businessType, setBusinessType] = useState("");
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -77,6 +80,7 @@ export default function SettingsPage() {
     setEmail(data.email ?? "");
     setGstin(data.gstin ?? "");
     setAddress(data.address ?? "");
+    setState(data.state ?? "");
     setBusinessType(data.businessType ?? "");
 
     setUser((prev) =>
@@ -132,6 +136,7 @@ export default function SettingsPage() {
       ownerName: ownerName || null,
       phone: phone || null,
       address: address || null,
+      state: state || null,
       gstin: gstinNormalized || null,
     };
     // Only send email when user explicitly set it (avoid wiping).
@@ -194,6 +199,37 @@ export default function SettingsPage() {
 
   const [tallyChecking, setTallyChecking] = useState(false);
   const [tallyResult, setTallyResult] = useState<{ connected: boolean; companyName?: string } | null>(null);
+
+  const [tallySettings, setTallySettings] = useState<TallySettingsDTO>({
+    salesLedgerName: "Sales",
+    cashLedgerName: "Cash",
+    upiLedgerName: "UPI",
+    neftLedgerName: null,
+    sundryDebtorsGroup: "Sundry Debtors",
+  });
+  const [tallySettingsLoading, setTallySettingsLoading] = useState(false);
+  const [tallySettingsSaving, setTallySettingsSaving] = useState(false);
+
+  useEffect(() => {
+    setTallySettingsLoading(true);
+    getTallySettings()
+      .then(setTallySettings)
+      .catch(() => {/* keep defaults */})
+      .finally(() => setTallySettingsLoading(false));
+  }, []);
+
+  const handleSaveTallySettings = async () => {
+    setTallySettingsSaving(true);
+    try {
+      const saved = await saveTallySettings(tallySettings);
+      setTallySettings(saved);
+      toast({ title: "Tally settings saved" });
+    } catch {
+      toast({ title: "Save failed", description: "Could not save Tally settings.", variant: "destructive" });
+    } finally {
+      setTallySettingsSaving(false);
+    }
+  };
 
   const currentAvatarUrl = (user as any)?.avatarUrl as string | undefined;
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
@@ -490,13 +526,28 @@ export default function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <Label>Address</Label>
-                    <Input
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      disabled={disabled}
-                    />
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <div className="space-y-2 md:col-span-2">
+                      <Label>Address</Label>
+                      <Input
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        disabled={disabled}
+                        placeholder="Shop / Building, Street"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>State</Label>
+                      <Input
+                        value={state}
+                        onChange={(e) => setState(e.target.value)}
+                        disabled={disabled}
+                        placeholder="e.g. Andhra Pradesh"
+                      />
+                      <p className="text-xs text-gray-500">
+                        Required for CGST + SGST vs IGST calculation on Tally invoices.
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex justify-end">
@@ -662,12 +713,14 @@ export default function SettingsPage() {
 
             {/* TALLY INTEGRATION */}
             <TabsContent value="tally" className="mt-0 space-y-6">
+
+              {/* Connection Test */}
               <Card className="bg-white border-gray-200 shadow-sm">
                 <CardHeader>
-                  <CardTitle>Tally Integration</CardTitle>
-                  <CardDescription>Verify Tally is running and detect the open company before exporting.</CardDescription>
+                  <CardTitle>Connection Test</CardTitle>
+                  <CardDescription>Verify Tally is running on this computer before syncing.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-6">
+                <CardContent className="space-y-4">
                   <Button
                     type="button"
                     variant="outline"
@@ -694,22 +747,128 @@ export default function SettingsPage() {
                       {tallyResult.connected ? (
                         <>
                           <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5" />
-                          <p className="text-sm font-medium">
-                            Connected to: {tallyResult.companyName || "Tally"}
-                          </p>
+                          <div>
+                            <p className="text-sm font-medium">Connected to Tally</p>
+                            {tallyResult.companyName && (
+                              <p className="text-sm mt-0.5">Company: <span className="font-semibold">{tallyResult.companyName}</span></p>
+                            )}
+                          </div>
                         </>
                       ) : (
                         <>
                           <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
-                          <p className="text-sm font-medium">
-                            Tally not detected. Ensure Tally is open and HTTP Server is enabled.
-                          </p>
+                          <div>
+                            <p className="text-sm font-medium">Tally not detected</p>
+                            <p className="text-sm mt-0.5 text-red-700">Open Tally on this computer and enable the HTTP Server (port 9000), then try again.</p>
+                          </div>
                         </>
                       )}
                     </div>
                   )}
                 </CardContent>
               </Card>
+
+              {/* Import Products */}
+              <Card className="bg-white border-gray-200 shadow-sm">
+                <CardHeader>
+                  <CardTitle>Import Products from Tally</CardTitle>
+                  <CardDescription>
+                    Import your entire product catalog from Tally in one click. Stock groups become
+                    categories automatically. Products already in DIYA are skipped.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <Button
+                    type="button"
+                    className="bg-primary hover:bg-primary/90 text-white gap-2"
+                    onClick={() => setLocation("/tally-import")}
+                  >
+                    Import Products →
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* Ledger Configuration */}
+              <Card className="bg-white border-gray-200 shadow-sm">
+                <CardHeader>
+                  <CardTitle>Ledger Names</CardTitle>
+                  <CardDescription>
+                    Match DIYA's payment modes and accounts to the exact ledger names in your Tally company.
+                    These must match exactly what appears in Tally — spelling and capitalization included.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  {tallySettingsLoading ? (
+                    <div className="flex items-center gap-2 text-gray-500 text-sm">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+                    </div>
+                  ) : (
+                    <>
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Sales Ledger</Label>
+                          <Input
+                            value={tallySettings.salesLedgerName}
+                            onChange={(e) => setTallySettings(s => ({ ...s, salesLedgerName: e.target.value }))}
+                            placeholder="Sales"
+                          />
+                          <p className="text-xs text-gray-500">Used on every sales voucher sent to Tally.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Sundry Debtors Group</Label>
+                          <Input
+                            value={tallySettings.sundryDebtorsGroup}
+                            onChange={(e) => setTallySettings(s => ({ ...s, sundryDebtorsGroup: e.target.value }))}
+                            placeholder="Sundry Debtors"
+                          />
+                          <p className="text-xs text-gray-500">Parent group for all retailer party ledgers.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Cash Ledger</Label>
+                          <Input
+                            value={tallySettings.cashLedgerName}
+                            onChange={(e) => setTallySettings(s => ({ ...s, cashLedgerName: e.target.value }))}
+                            placeholder="Cash"
+                          />
+                          <p className="text-xs text-gray-500">Used for cash payment receipts.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>UPI Ledger</Label>
+                          <Input
+                            value={tallySettings.upiLedgerName}
+                            onChange={(e) => setTallySettings(s => ({ ...s, upiLedgerName: e.target.value }))}
+                            placeholder="UPI"
+                          />
+                          <p className="text-xs text-gray-500">Used for UPI payment receipts.</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>NEFT / RTGS Ledger <span className="text-gray-400 font-normal">(optional)</span></Label>
+                          <Input
+                            value={tallySettings.neftLedgerName ?? ""}
+                            onChange={(e) => setTallySettings(s => ({ ...s, neftLedgerName: e.target.value || null }))}
+                            placeholder="NEFT/RTGS (leave blank if unused)"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          className="bg-primary hover:bg-primary/90 text-white gap-2"
+                          onClick={handleSaveTallySettings}
+                          disabled={tallySettingsSaving}
+                        >
+                          {tallySettingsSaving ? (
+                            <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
+                          ) : (
+                            <><Save className="h-4 w-4" /> Save Tally Settings</>
+                          )}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+
             </TabsContent>
 
           </div>

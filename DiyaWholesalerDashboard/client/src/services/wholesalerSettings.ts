@@ -7,6 +7,7 @@ export interface WholesalerSettingsDTO {
   ownerName: string | null;
   phone: string | null;
   address: string | null;
+  state: string | null;
   gstin: string | null;
   businessType: string | null;
   visibilityMode: VisibilityMode;

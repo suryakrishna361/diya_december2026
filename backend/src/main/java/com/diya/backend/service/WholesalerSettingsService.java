@@ -39,6 +39,7 @@ public class WholesalerSettingsService {
                 u != null ? u.getName() : null,
                 u != null ? u.getPhone() : null,
                 w.getAddress(),
+                w.getState(),
                 w.getGstin(),
                 w.getBusinessType(),
                 w.getVisibilityMode(),
@@ -56,6 +57,9 @@ public class WholesalerSettingsService {
         }
         if (dto.getAddress() != null) {
             w.setAddress(dto.getAddress());
+        }
+        if (dto.getState() != null) {
+            w.setState(dto.getState().isBlank() ? null : dto.getState().trim());
         }
         if (dto.getGstin() != null) {
             w.setGstin(dto.getGstin());
@@ -106,6 +110,7 @@ public class WholesalerSettingsService {
                 u != null ? u.getName() : null,
                 u != null ? u.getPhone() : null,
                 w.getAddress(),
+                w.getState(),
                 w.getGstin(),
                 w.getBusinessType(),
                 w.getVisibilityMode(),

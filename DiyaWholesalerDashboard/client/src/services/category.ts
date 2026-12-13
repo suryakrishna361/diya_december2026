@@ -34,8 +34,8 @@ export async function renameCategory(categoryId: string, name: string, imageUrl?
   return res.data;
 }
 
-export async function deleteCategory(categoryId: string) {
-  await api.delete(`/wholesaler/categories/${categoryId}`);
+export async function deleteCategory(categoryId: string, force = false) {
+  await api.delete(`/wholesaler/categories/${categoryId}${force ? "?force=true" : ""}`);
 }
 
 export async function fetchCategoryTree() {
@@ -96,7 +96,7 @@ export async function renameSubcategory(subcategoryId: string, name: string, ima
   return res.data;
 }
 
-export async function deleteSubcategory(subcategoryId: string) {
-  await api.delete(`/wholesaler/subcategories/${subcategoryId}`);
+export async function deleteSubcategory(subcategoryId: string, force = false) {
+  await api.delete(`/wholesaler/subcategories/${subcategoryId}${force ? "?force=true" : ""}`);
 }
 

@@ -5,6 +5,7 @@ import com.diya.backend.dto.category.SubCategoryUpdateRequest;
 import com.diya.backend.entity.Category;
 import com.diya.backend.entity.SubCategory;
 import com.diya.backend.entity.Wholesaler;
+import com.diya.backend.repository.CartItemRepository;
 import com.diya.backend.repository.CategoryRepository;
 import com.diya.backend.repository.ProductRepository;
 import com.diya.backend.repository.SubCategoryRepository;
@@ -25,6 +26,7 @@ public class SubCategoryService {
     private final CategoryRepository categoryRepository;
     private final WholesalerRepository wholesalerRepository;
     private final ProductRepository productRepository;
+    private final CartItemRepository cartItemRepository;
 
     public SubCategory createSubCategory(String identifier, String authType, SubCategoryCreateRequest req) {
 
@@ -158,7 +160,7 @@ public class SubCategoryService {
         return subCategoryRepository.save(sub);
     }
 
-    public void deleteSubCategory(String identifier, String authType, UUID subcategoryId) {
+    public void deleteSubCategory(String identifier, String authType, UUID subcategoryId, boolean force) {
         Wholesaler wholesaler = getWholesaler(identifier, authType);
         SubCategory sub = subCategoryRepository.findById(subcategoryId)
                 .orElseThrow(() -> new RuntimeException("Subcategory not found"));
@@ -169,20 +171,21 @@ public class SubCategoryService {
         if (!subCategoryRepository.findByParentSubCategoryId(sub.getId()).isEmpty()) {
             throw new RuntimeException("Cannot delete subcategory with children");
         }
-        deleteSubCategoryInternal(wholesaler, sub);
+        deleteSubCategoryInternal(wholesaler, sub, force);
     }
 
     @Transactional
-    protected void deleteSubCategoryInternal(Wholesaler wholesaler, SubCategory sub) {
-        long totalRefs = productRepository.countByWholesalerIdAndSubcategoryId(wholesaler.getId(), sub.getId());
-        if (totalRefs > 0) {
-            long activeRefs = productRepository.countByWholesalerIdAndSubcategoryIdAndDeletedFalse(wholesaler.getId(), sub.getId());
-            if (activeRefs > 0) {
-                throw new RuntimeException("Cannot delete subcategory with products");
-            }
-            // Only deleted products reference it -> detach those refs so FK allows deletion.
-            productRepository.detachDeletedProductsFromSubcategory(wholesaler.getId(), sub.getId());
+    protected void deleteSubCategoryInternal(Wholesaler wholesaler, SubCategory sub, boolean force) {
+        long activeRefs = productRepository.countByWholesalerIdAndSubcategoryIdAndDeletedFalse(wholesaler.getId(), sub.getId());
+        if (activeRefs > 0 && !force) {
+            throw new RuntimeException("Cannot delete subcategory with products");
         }
+        // Clear cart items so retailers can't checkout deleted products
+        cartItemRepository.deleteByProductsInSubcategory(wholesaler.getId(), sub.getId());
+        // Bulk soft-delete active products (single JPQL UPDATE, no entities loaded into session)
+        productRepository.bulkSoftDeleteBySubcategory(wholesaler.getId(), sub.getId());
+        // Null out subcategory FK so the row can be deleted
+        productRepository.detachDeletedProductsFromSubcategory(wholesaler.getId(), sub.getId());
         subCategoryRepository.delete(sub);
     }
 }

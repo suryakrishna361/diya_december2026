@@ -29,6 +29,7 @@ import CategoriesPage from "@/pages/categories";
 import CategoryDetailPage from "./pages/CategoryDetailPage";
 import ConnectionRequestsPage from "@/pages/connection-requests";
 import PaymentsPage from "@/pages/payments";
+import TallyImportPage from "@/pages/tally-import";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   return <Layout>{children}</Layout>;
@@ -134,6 +135,10 @@ function Router() {
 
       <Route path="/payments">
         <PrivateRoute><AppLayout><PaymentsPage /></AppLayout></PrivateRoute>
+      </Route>
+
+      <Route path="/tally-import">
+        <PrivateRoute><AppLayout><TallyImportPage /></AppLayout></PrivateRoute>
       </Route>
 
       <Route component={NotFound} />

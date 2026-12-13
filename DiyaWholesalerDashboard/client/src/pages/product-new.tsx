@@ -145,10 +145,33 @@ export default function AddProductPage() {
     placeholder: string;
   }) {
     const [open, setOpen] = useState(false);
+    const [inputVal, setInputVal] = useState("");
+
+    // Options shown: predefined list + any custom value already saved (e.g. imported from Tally)
+    const customOption = value && !UNIT_OPTIONS.includes(value.toUpperCase()) ? value.toUpperCase() : null;
+    const filteredOptions = UNIT_OPTIONS.filter(u =>
+      !inputVal || u.includes(inputVal.toUpperCase())
+    );
+
+    const handleSelect = (u: string) => {
+      onChange(u === value ? "" : u);
+      setInputVal("");
+      setOpen(false);
+    };
+
+    const handleCustomEnter = () => {
+      const trimmed = inputVal.trim().toUpperCase();
+      if (trimmed) {
+        onChange(trimmed);
+        setInputVal("");
+        setOpen(false);
+      }
+    };
+
     return (
       <div className="space-y-2">
         <Label>{label}</Label>
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setInputVal(""); }}>
           <PopoverTrigger asChild>
             <Button
               type="button"
@@ -164,26 +187,36 @@ export default function AddProductPage() {
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-            <Command>
-              <CommandInput placeholder="Search…" />
+            <Command shouldFilter={false}>
+              <CommandInput
+                placeholder="Search or type custom unit…"
+                value={inputVal}
+                onValueChange={setInputVal}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCustomEnter(); }}}
+              />
               <CommandList>
-                <CommandEmpty>No unit found.</CommandEmpty>
+                {filteredOptions.length === 0 && !inputVal && <CommandEmpty>No unit found.</CommandEmpty>}
                 <CommandGroup>
-                  {UNIT_OPTIONS.map((u) => (
-                    <CommandItem
-                      key={u}
-                      value={u}
-                      onSelect={() => {
-                        onChange(u === value ? "" : u);
-                        setOpen(false);
-                      }}
-                    >
-                      <Check
-                        className={cn("h-4 w-4", value === u ? "opacity-100" : "opacity-0")}
-                      />
+                  {/* Show custom value at top if already set and not in standard list */}
+                  {customOption && (
+                    <CommandItem key={customOption} value={customOption} onSelect={() => handleSelect(customOption)}>
+                      <Check className={cn("h-4 w-4", value === customOption ? "opacity-100" : "opacity-0")} />
+                      {customOption}
+                    </CommandItem>
+                  )}
+                  {filteredOptions.map((u) => (
+                    <CommandItem key={u} value={u} onSelect={() => handleSelect(u)}>
+                      <Check className={cn("h-4 w-4", value === u ? "opacity-100" : "opacity-0")} />
                       {u}
                     </CommandItem>
                   ))}
+                  {/* Allow using typed value as a custom unit */}
+                  {inputVal.trim() && !UNIT_OPTIONS.includes(inputVal.toUpperCase()) && (
+                    <CommandItem value={inputVal.toUpperCase()} onSelect={handleCustomEnter}>
+                      <Check className="h-4 w-4 opacity-0" />
+                      Use "{inputVal.toUpperCase()}"
+                    </CommandItem>
+                  )}
                 </CommandGroup>
               </CommandList>
             </Command>
@@ -281,6 +314,8 @@ export default function AddProductPage() {
         if (p.gstRate != null) setGstRate(String(p.gstRate));
         if (p.taxType) setTaxType(String(p.taxType));
         if (p.baseUnit) setBaseUnit(String(p.baseUnit));
+        // Auto-open tax section if product already has tax details (e.g. imported from Tally)
+        if (p.hsnCode || p.gstRate != null || p.taxType) setTaxSectionOpen(true);
         if (p.sellingUnit) setSellingUnit(String(p.sellingUnit));
         if (p.unitsPerSelling != null) setUnitsPerSelling(String(p.unitsPerSelling));
         setPriceIncludesTax(!!p.priceIncludesTax);

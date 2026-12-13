@@ -1093,6 +1093,8 @@ function TreeNode({
 
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteSaving, setDeleteSaving] = useState(false);
+  const [deleteProductCount, setDeleteProductCount] = useState<number>(0);
+  const [loadingDeleteCount, setLoadingDeleteCount] = useState(false);
 
   const [dragOver, setDragOver] = useState(false);
 
@@ -1291,8 +1293,19 @@ function TreeNode({
             variant="ghost"
             className="h-8 px-2 text-gray-600 hover:text-red-600"
             title="Delete"
-            onClick={(e) => {
+            onClick={async (e) => {
               e.stopPropagation();
+              setLoadingDeleteCount(true);
+              try {
+                const data = level === 0
+                  ? await fetchProducts(0, 1, "", id, undefined)
+                  : await fetchProducts(0, 1, "", undefined, id);
+                setDeleteProductCount(data?.totalElements ?? 0);
+              } catch {
+                setDeleteProductCount(0);
+              } finally {
+                setLoadingDeleteCount(false);
+              }
               setDeleteOpen(true);
             }}
           >
@@ -1518,10 +1531,14 @@ function TreeNode({
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent className="sm:max-w-md bg-white border-gray-200 rounded-xl">
           <DialogHeader>
-            <DialogTitle>Delete?</DialogTitle>
+            <DialogTitle>Delete "{name}"?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-gray-600">
-            This can be deleted only if it has no products (and no children).
+            {loadingDeleteCount
+              ? "Checking..."
+              : deleteProductCount > 0
+              ? `This has ${deleteProductCount} product${deleteProductCount > 1 ? "s" : ""}. They will be removed from your catalog and hidden from retailers. Your existing orders and payment records will not be affected.`
+              : "This is empty. It will be permanently deleted."}
           </p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleteSaving}>
@@ -1534,9 +1551,9 @@ function TreeNode({
                 try {
                   setDeleteSaving(true);
                   if (level === 0) {
-                    await deleteCategory(id);
+                    await deleteCategory(id, true);
                   } else {
-                    await deleteSubcategory(id);
+                    await deleteSubcategory(id, true);
                   }
                   toast({
                     title: "Deleted",

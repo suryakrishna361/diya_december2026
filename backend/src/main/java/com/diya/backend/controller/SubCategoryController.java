@@ -51,9 +51,11 @@ public class SubCategoryController {
     }
 
     @DeleteMapping("/{subcategoryId}")
-    public void delete(@PathVariable UUID subcategoryId) {
+    public void delete(
+            @PathVariable UUID subcategoryId,
+            @RequestParam(defaultValue = "false") boolean force) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        subCategoryService.deleteSubCategory(auth.getName(), getAuthType(auth), subcategoryId);
+        subCategoryService.deleteSubCategory(auth.getName(), getAuthType(auth), subcategoryId, force);
     }
 
     private SubCategoryDTO toDto(SubCategory sc) {

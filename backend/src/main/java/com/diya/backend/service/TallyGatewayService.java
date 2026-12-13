@@ -1,6 +1,8 @@
 package com.diya.backend.service;
 
+import com.diya.backend.dto.tally.TallyPartyDTO;
 import com.diya.backend.dto.tally.TallyPingResponse;
+import com.diya.backend.dto.tally.TallyStockItemDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.*;
@@ -9,13 +11,17 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -23,7 +29,34 @@ import java.util.Optional;
 public class TallyGatewayService {
 
     private static final String TALLY_URL = "http://localhost:9000";
-    private static final Duration TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+
+    private static final String FETCH_STOCK_ITEMS_XML = """
+        <ENVELOPE>
+          <HEADER>
+            <VERSION>1</VERSION>
+            <TALLYREQUEST>EXPORT</TALLYREQUEST>
+            <TYPE>COLLECTION</TYPE>
+            <ID>DIYA_StockItems</ID>
+          </HEADER>
+          <BODY>
+            <DESC>
+              <STATICVARIABLES>
+                <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+              </STATICVARIABLES>
+              <TDL>
+                <TDLMESSAGE>
+                  <COLLECTION NAME="DIYA_StockItems">
+                    <TYPE>Stock Item</TYPE>
+                    <FETCH>Name, Parent, BaseUnits, HSNSACCode, CGSTRate, SGSTRate, IGSTRate, ClosingBalance, ClosingRate</FETCH>
+                  </COLLECTION>
+                </TDLMESSAGE>
+              </TDL>
+            </DESC>
+          </BODY>
+        </ENVELOPE>
+        """;
 
     private static final String LIST_COMPANIES_XML = """
         <ENVELOPE>
@@ -47,8 +80,8 @@ public class TallyGatewayService {
 
     public TallyGatewayService(RestTemplateBuilder restTemplateBuilder) {
         this.tallyRestTemplate = restTemplateBuilder
-                .connectTimeout(TIMEOUT)
-                .readTimeout(TIMEOUT)
+                .connectTimeout(CONNECT_TIMEOUT)
+                .readTimeout(READ_TIMEOUT)
                 .build();
     }
 
@@ -128,6 +161,191 @@ public class TallyGatewayService {
                 ===== TALLY GATEWAY RESPONSE END =====
                 """, response.getStatusCode(), responseBody);
         return responseBody;
+    }
+
+    /** Returns the raw XML response from Tally for the stock items request — for debugging. */
+    public String fetchRawStockXml() {
+        try {
+            return postXmlAndGetResponse(FETCH_STOCK_ITEMS_XML);
+        } catch (Exception e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    /**
+     * Fetch all stock items from the open Tally company.
+     * Returns empty list if Tally is unreachable.
+     */
+    public List<TallyStockItemDTO> fetchStockItems() {
+        try {
+            String response = postXmlAndGetResponse(FETCH_STOCK_ITEMS_XML);
+            return parseStockItems(response);
+        } catch (Exception e) {
+            log.warn("Failed to fetch Tally stock items: {}", e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+
+    /**
+     * Fetch all Sundry Debtors (party ledgers) from the open Tally company.
+     * Returns empty list if Tally is unreachable.
+     */
+    public List<TallyPartyDTO> fetchParties(String sundryDebtorsGroup) {
+        String group = (sundryDebtorsGroup != null && !sundryDebtorsGroup.isBlank())
+                ? sundryDebtorsGroup : "Sundry Debtors";
+        String xml = buildFetchPartiesXml(group);
+        try {
+            String response = postXmlAndGetResponse(xml);
+            return parseParties(response);
+        } catch (Exception e) {
+            log.warn("Failed to fetch Tally parties: {}", e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+
+    private String buildFetchPartiesXml(String group) {
+        return """
+            <ENVELOPE>
+              <HEADER>
+                <VERSION>1</VERSION>
+                <TALLYREQUEST>EXPORT</TALLYREQUEST>
+                <TYPE>COLLECTION</TYPE>
+                <ID>DIYA_Parties</ID>
+              </HEADER>
+              <BODY>
+                <DESC>
+                  <STATICVARIABLES>
+                    <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+                  </STATICVARIABLES>
+                  <TDL>
+                    <TDLMESSAGE>
+                      <COLLECTION ISMODIFY="No" ISFIXED="No" ISINITIALIZE="No" ISOPTION="No" ISINTERNAL="No" NAME="DIYA_Parties">
+                        <TYPE>LEDGER</TYPE>
+                        <CHILDOF>%s</CHILDOF>
+                        <FETCHLIST>
+                          <FETCH>NAME</FETCH>
+                          <FETCH>MAILINGNAME</FETCH>
+                          <FETCH>ADDRESS</FETCH>
+                          <FETCH>PHONENUMBER</FETCH>
+                          <FETCH>PARTYGSTIN</FETCH>
+                          <FETCH>CLOSINGBALANCE</FETCH>
+                        </FETCHLIST>
+                      </COLLECTION>
+                    </TDLMESSAGE>
+                  </TDL>
+                </DESC>
+              </BODY>
+            </ENVELOPE>
+            """.formatted(escapeXml(group));
+    }
+
+    private List<TallyStockItemDTO> parseStockItems(String xml) {
+        List<TallyStockItemDTO> items = new ArrayList<>();
+        try {
+            Document doc = parseXml(xml);
+            if (doc == null) return items;
+            NodeList nodes = doc.getElementsByTagName("STOCKITEM");
+            for (int i = 0; i < nodes.getLength(); i++) {
+                Element el = (Element) nodes.item(i);
+                String name = firstText(el, "NAME");
+                if (name == null || name.isBlank()) {
+                    name = el.getAttribute("NAME");
+                }
+                if (name == null || name.isBlank()) continue;
+                // GST rate: TallyPrime stores CGST + SGST separately; total = CGST*2 or IGST
+                BigDecimal cgst = parseBigDecimal(firstText(el, "CGSTRATE"));
+                BigDecimal sgst = parseBigDecimal(firstText(el, "SGSTRATE"));
+                BigDecimal igst = parseBigDecimal(firstText(el, "IGSTRATE"));
+                BigDecimal gstRate = null;
+                if (cgst != null && sgst != null) {
+                    gstRate = cgst.add(sgst);
+                } else if (igst != null) {
+                    gstRate = igst;
+                }
+
+                BigDecimal closingRate = parseBigDecimal(firstText(el, "CLOSINGRATE"));
+
+                TallyStockItemDTO dto = TallyStockItemDTO.builder()
+                        .name(name.trim())
+                        .parent(firstText(el, "PARENT"))
+                        .baseUnit(firstText(el, "BASEUNITS"))
+                        .hsnCode(firstText(el, "HSNSACCODE"))
+                        .gstRate(gstRate)
+                        .rate(closingRate)
+                        .closingBalance(firstText(el, "CLOSINGBALANCE"))
+                        .build();
+                items.add(dto);
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse Tally stock items XML: {}", e.getMessage());
+        }
+        return items;
+    }
+
+    private List<TallyPartyDTO> parseParties(String xml) {
+        List<TallyPartyDTO> parties = new ArrayList<>();
+        try {
+            Document doc = parseXml(xml);
+            if (doc == null) return parties;
+            NodeList nodes = doc.getElementsByTagName("LEDGER");
+            for (int i = 0; i < nodes.getLength(); i++) {
+                Element el = (Element) nodes.item(i);
+                String name = firstText(el, "NAME");
+                if (name == null || name.isBlank()) {
+                    name = el.getAttribute("NAME");
+                }
+                if (name == null || name.isBlank()) continue;
+                parties.add(TallyPartyDTO.builder()
+                        .name(name.trim())
+                        .mailingName(firstText(el, "MAILINGNAME"))
+                        .address(firstText(el, "ADDRESS"))
+                        .phone(firstText(el, "PHONENUMBER"))
+                        .gstin(firstText(el, "PARTYGSTIN"))
+                        .closingBalance(firstText(el, "CLOSINGBALANCE"))
+                        .build());
+            }
+        } catch (Exception e) {
+            log.warn("Failed to parse Tally parties XML: {}", e.getMessage());
+        }
+        return parties;
+    }
+
+    private Document parseXml(String xml) {
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(false);
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            return builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            log.trace("XML parse failed: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String firstText(Element el, String tag) {
+        NodeList nl = el.getElementsByTagName(tag);
+        if (nl.getLength() == 0) return null;
+        String text = nl.item(0).getTextContent();
+        return (text != null && !text.isBlank()) ? text.trim() : null;
+    }
+
+    private BigDecimal parseBigDecimal(String val) {
+        if (val == null || val.isBlank()) return null;
+        try {
+            return new BigDecimal(val.trim().replaceAll("[^0-9.]", ""));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String escapeXml(String value) {
+        if (value == null) return "";
+        return value
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;");
     }
 
     private Optional<String> parseFirstCompanyName(String xml) {

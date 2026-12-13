@@ -14,6 +14,7 @@ public class WholesalerSettingsDTO {
     private String ownerName;
     private String phone;
     private String address;
+    private String state;
     private String gstin;
     /** Null for legacy wholesalers until they set it in settings. */
     private String businessType;

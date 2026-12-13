@@ -86,12 +86,33 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
         long countByWholesalerIdAndSubcategoryIdAndDeletedFalse(UUID wholesalerId, UUID subcategoryId);
 
-        @Modifying
+        @Modifying(clearAutomatically = true)
         @Query("""
                         UPDATE Product p SET p.subcategory = null
                         WHERE p.wholesaler.id = :wid AND p.subcategory.id = :sid AND p.deleted = true
                         """)
         int detachDeletedProductsFromSubcategory(@Param("wid") UUID wholesalerId, @Param("sid") UUID subcategoryId);
+
+        @Modifying(clearAutomatically = true)
+        @Query("""
+                        UPDATE Product p SET p.category = null, p.subcategory = null
+                        WHERE p.wholesaler.id = :wid AND p.category.id = :cid AND p.deleted = true
+                        """)
+        int detachDeletedProductsFromCategory(@Param("wid") UUID wholesalerId, @Param("cid") UUID categoryId);
+
+        @Modifying(clearAutomatically = true)
+        @Query("""
+                        UPDATE Product p SET p.deleted = true, p.active = false, p.visibleToRetailer = false
+                        WHERE p.wholesaler.id = :wid AND p.category.id = :cid AND p.deleted = false
+                        """)
+        int bulkSoftDeleteByCategory(@Param("wid") UUID wholesalerId, @Param("cid") UUID categoryId);
+
+        @Modifying(clearAutomatically = true)
+        @Query("""
+                        UPDATE Product p SET p.deleted = true, p.active = false, p.visibleToRetailer = false
+                        WHERE p.wholesaler.id = :wid AND p.subcategory.id = :sid AND p.deleted = false
+                        """)
+        int bulkSoftDeleteBySubcategory(@Param("wid") UUID wholesalerId, @Param("sid") UUID subcategoryId);
 
         @Query("""
                         SELECT p FROM Product p WHERE p.wholesaler.id = :wid AND p.deleted = false

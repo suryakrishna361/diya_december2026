@@ -39,9 +39,11 @@ public class CategoryController {
     }
 
     @DeleteMapping("/{categoryId}")
-    public void delete(@PathVariable UUID categoryId) {
+    public void delete(
+            @PathVariable UUID categoryId,
+            @RequestParam(defaultValue = "false") boolean force) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        categoryService.deleteCategory(auth.getName(), getAuthType(auth), categoryId);
+        categoryService.deleteCategory(auth.getName(), getAuthType(auth), categoryId, force);
     }
 
     private String getAuthType(Authentication auth) {
