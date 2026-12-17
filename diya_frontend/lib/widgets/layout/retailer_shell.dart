@@ -4,7 +4,7 @@ import '../../providers/cart_provider.dart';
 import '../../providers/retailer_session_provider.dart';
 
 
-enum NavTab { home, orders, cart, payments, account }
+enum NavTab { home, shop, orders, cart, payments, account }
 
 class RetailerShell extends ConsumerWidget {
   final Widget child;
@@ -103,32 +103,34 @@ class _RetailerNavigationBar extends ConsumerWidget {
 
   const _RetailerNavigationBar({required this.current, required this.primary});
 
+  // Maps tab to nav bar index (account is not in nav bar → returns -1)
   int _indexForTab(NavTab tab) => switch (tab) {
         NavTab.home => 0,
-        NavTab.orders => 1,
+        NavTab.shop => 1,
         NavTab.cart => 2,
-        NavTab.payments => 3,
-        NavTab.account => 4,
+        NavTab.orders => 3,
+        NavTab.payments => 4,
+        NavTab.account => 0, // fallback to home highlight
       };
 
   NavTab _tabForIndex(int index) => switch (index) {
         0 => NavTab.home,
-        1 => NavTab.orders,
+        1 => NavTab.shop,
         2 => NavTab.cart,
-        3 => NavTab.payments,
-        _ => NavTab.account,
+        3 => NavTab.orders,
+        _ => NavTab.payments,
       };
 
   void _go(BuildContext context, WidgetRef ref, NavTab tab) {
-    // Refresh session in background when switching tabs (sync coalesces concurrent calls).
     if (tab != NavTab.cart && tab != current) {
       ref.read(retailerSessionProvider.notifier).sync();
     }
 
     final route = switch (tab) {
       NavTab.home => '/home',
-      NavTab.orders => '/orders',
+      NavTab.shop => '/wholesalers',
       NavTab.cart => '/cart',
+      NavTab.orders => '/orders',
       NavTab.payments => '/payments',
       NavTab.account => '/account',
     };
@@ -173,45 +175,42 @@ class _RetailerNavigationBar extends ConsumerWidget {
             }),
             iconTheme: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.selected)) {
-                return const IconThemeData(
-                  color: Color(0xFFFF7A00),
-                  size: 24,
-                );
+                return const IconThemeData(color: Color(0xFFFF7A00), size: 24);
               }
-              return const IconThemeData(
-                color: Color(0xFFA3A3A3),
-                size: 24,
-              );
+              return const IconThemeData(color: Color(0xFFA3A3A3), size: 24);
             }),
           ),
           child: NavigationBar(
-          selectedIndex: _indexForTab(current),
-          onDestinationSelected: (i) => _go(context, ref, _tabForIndex(i)),
-          labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-          indicatorColor: const Color(0xFFFFF7ED),
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.home_filled),
-              label: 'Home',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.shopping_bag_outlined),
-              label: 'Orders',
-            ),
-            NavigationDestination(
-              icon: _CartIcon(cartCount: cartCount),
-              label: 'Cart',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.account_balance_wallet_outlined),
-              label: 'Pay',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: 'Acct',
-            ),
-          ],
-        ),
+            selectedIndex: _indexForTab(current),
+            onDestinationSelected: (i) => _go(context, ref, _tabForIndex(i)),
+            labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+            indicatorColor: const Color(0xFFFFF7ED),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.home_filled),
+                label: 'Home',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.storefront_outlined),
+                selectedIcon: Icon(Icons.storefront),
+                label: 'Shop',
+              ),
+              NavigationDestination(
+                icon: _CartIcon(cartCount: cartCount),
+                label: 'Cart',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.shopping_bag_outlined),
+                selectedIcon: Icon(Icons.shopping_bag),
+                label: 'Orders',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.account_balance_wallet_outlined),
+                selectedIcon: Icon(Icons.account_balance_wallet),
+                label: 'Pay',
+              ),
+            ],
+          ),
         ),
       ),
     );

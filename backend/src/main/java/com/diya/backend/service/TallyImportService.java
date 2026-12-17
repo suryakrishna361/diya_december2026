@@ -117,7 +117,11 @@ public class TallyImportService {
                     .build();
         }
 
-        Set<String> existingNames = existingProductNames(wholesaler.getId());
+        // Build a name → Product map for existing products (for HSN/GST updates)
+        Map<String, Product> existingProductMap = productRepository.findByWholesalerId(wholesaler.getId())
+                .stream().filter(p -> !p.isDeleted())
+                .collect(Collectors.toMap(p -> p.getName().toLowerCase().trim(), p -> p));
+        Set<String> existingNames = existingProductMap.keySet();
 
         // Build a live category map (lowercase name → Category entity)
         Map<String, Category> categoryMap = categoryRepository.findByWholesalerId(wholesaler.getId())
@@ -148,19 +152,33 @@ public class TallyImportService {
 
             for (TallyStockItemDTO item : entry.getValue()) {
                 String nameTrimmed = item.getName().trim();
-                if (existingNames.contains(nameTrimmed.toLowerCase())) {
+                String nameKey = nameTrimmed.toLowerCase();
+                String unit = item.getBaseUnit() != null ? item.getBaseUnit().toUpperCase().trim() : null;
+
+                if (existingNames.contains(nameKey)) {
+                    // Update HSN, GST rate, and unit on existing products from Tally
+                    Product existing = existingProductMap.get(nameKey);
+                    boolean changed = false;
+                    if (item.getHsnCode() != null && (existing.getHsnCode() == null || existing.getHsnCode().isBlank())) {
+                        existing.setHsnCode(item.getHsnCode());
+                        changed = true;
+                    }
+                    if (item.getGstRate() != null && existing.getGstRate() == null) {
+                        existing.setGstRate(item.getGstRate());
+                        changed = true;
+                    }
+                    if (unit != null && (existing.getUnit() == null || existing.getUnit().isBlank())) {
+                        existing.setUnit(unit);
+                        changed = true;
+                    }
+                    if (changed) productRepository.save(existing);
                     productsSkipped++;
                     continue;
                 }
 
                 String sku = generateSku(nextSeq);
                 Integer stock = parseStockQty(item.getClosingBalance());
-
-                // ClosingRate = weighted avg rate from Tally (value ÷ qty). Default to 0 if Tally didn't return it.
                 BigDecimal price = item.getRate() != null ? item.getRate() : BigDecimal.ZERO;
-
-                // Normalize unit to uppercase to match DIYA's unit options (Tally returns "Pcs", DIYA uses "PCS")
-                String unit = item.getBaseUnit() != null ? item.getBaseUnit().toUpperCase().trim() : null;
 
                 Product product = productRepository.save(Product.builder()
                         .wholesaler(wholesaler)
@@ -182,7 +200,7 @@ public class TallyImportService {
                         .tallyStockItemName(nameTrimmed)
                         .build());
 
-                existingNames.add(nameTrimmed.toLowerCase());
+                existingProductMap.put(nameKey, product);
                 nextSeq++;
                 productsCreated++;
             }

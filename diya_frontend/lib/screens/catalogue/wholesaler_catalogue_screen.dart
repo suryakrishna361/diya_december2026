@@ -8,6 +8,7 @@ import '../../services/order_service.dart';
 import '../../widgets/catalogue/product_card.dart';
 import '../../widgets/catalogue/catalogue_go_to_cart_bar.dart';
 import '../../widgets/ui/diya_card.dart';
+import '../../widgets/ui/diya_search_bar.dart';
 import '../../widgets/wholesalers/wholesaler_catalogue_header.dart';
 import 'catalogue_models.dart';
 import 'category_catalogue_screen.dart';
@@ -34,6 +35,8 @@ class WholesalerCatalogueScreen extends ConsumerStatefulWidget {
 class _WholesalerCatalogueScreenState extends ConsumerState<WholesalerCatalogueScreen> {
   late Future<_CatalogueData> _future;
   late Future<_DiscoveryData> _discoveryFuture;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
 
   static const int _maxDiscoveryItems = 10;
 
@@ -51,6 +54,12 @@ class _WholesalerCatalogueScreenState extends ConsumerState<WholesalerCatalogueS
       ref.read(selectedWholesalerIdProvider.notifier).state = widget.wholesalerId;
       ref.read(cartProvider.notifier).loadCart(widget.wholesalerId);
     });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<_CatalogueData> _load() async {
@@ -249,6 +258,12 @@ class _WholesalerCatalogueScreenState extends ConsumerState<WholesalerCatalogueS
               );
             }
 
+            final filtered = _searchQuery.isEmpty
+                ? const <ProductResponseDTO>[]
+                : products
+                    .where((p) => p.name.toLowerCase().contains(_searchQuery.toLowerCase()))
+                    .toList(growable: false);
+
             return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(0, 8, 0, bottomInset),
               child: Column(
@@ -259,160 +274,200 @@ class _WholesalerCatalogueScreenState extends ConsumerState<WholesalerCatalogueS
                     profileImageUrl: widget.profileImageUrl,
                     profileImageCacheKey: widget.profileImageCacheKey,
                   ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(20, 4, 20, 12),
-                    child: Text(
-                      'Categories',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 16,
-                        color: Color(0xFF171717),
+
+                  // Search bar
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: DiyaSearchBar(
+                      controller: _searchCtrl,
+                      hint: 'Search products…',
+                      onChanged: (q) => setState(() => _searchQuery = q.trim()),
+                    ),
+                  ),
+
+                  if (_searchQuery.isNotEmpty) ...[
+                    // Search results
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: Text(
+                        filtered.isEmpty
+                            ? 'No products found'
+                            : '${filtered.length} product${filtered.length == 1 ? '' : 's'} found',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF737373),
+                        ),
                       ),
                     ),
-                  ),
-                  SizedBox(
-                    height: 120,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: categories.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 12),
-                      itemBuilder: (context, i) {
-                        final c = categories[i];
-                        final totalProducts =
-                            c.products.length + c.subcategories.fold<int>(0, (s, sc) => s + sc.products.length);
-                        return SizedBox(
-                          width: 160,
-                          child: DiyaCard(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => CategoryCatalogueScreen(
-                                    wholesalerId: widget.wholesalerId,
-                                    wholesalerName: widget.wholesalerName,
-                                    category: c,
-                                  ),
-                                ),
-                              );
-                            },
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFE7D1),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.category_outlined,
-                                    color: Color(0xFFFF7A00),
-                                    size: 22,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Expanded(
-                                  child: Text(
-                                    c.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFF171717),
-                                      fontSize: 13,
-                                      height: 1.15,
+                    if (filtered.isNotEmpty)
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                        itemCount: filtered.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.57,
+                        ),
+                        itemBuilder: (context, i) => ProductCard(product: filtered[i]),
+                      ),
+                  ] else ...[
+                    // Categories
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+                      child: Text(
+                        'Categories',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                          color: Color(0xFF171717),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      height: 120,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: categories.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (context, i) {
+                          final c = categories[i];
+                          final totalProducts =
+                              c.products.length + c.subcategories.fold<int>(0, (s, sc) => s + sc.products.length);
+                          return SizedBox(
+                            width: 160,
+                            child: DiyaCard(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => CategoryCatalogueScreen(
+                                      wholesalerId: widget.wholesalerId,
+                                      wholesalerName: widget.wholesalerName,
+                                      category: c,
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${c.subcategories.length} subs • $totalProducts products',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF737373),
+                                );
+                              },
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFE7D1),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Icon(
+                                      Icons.category_outlined,
+                                      color: Color(0xFFFF7A00),
+                                      size: 22,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-
-                  FutureBuilder<_DiscoveryData>(
-                    future: _discoveryFuture,
-                    builder: (context, dSnap) {
-                      if (dSnap.connectionState == ConnectionState.waiting) {
-                        // Keep the page responsive; show a minimal loader just for discovery.
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: SizedBox(
-                            height: 40,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFF7A00)),
+                                  const SizedBox(height: 8),
+                                  Expanded(
+                                    child: Text(
+                                      c.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFF171717),
+                                        fontSize: 13,
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    '${c.subcategories.length} subs • $totalProducts products',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF737373),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ),
-                        );
-                      }
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 18),
 
-                      final disc = dSnap.data ?? _DiscoveryData.empty();
-                      final children = <Widget>[];
+                    // Discovery sections
+                    FutureBuilder<_DiscoveryData>(
+                      future: _discoveryFuture,
+                      builder: (context, dSnap) {
+                        if (dSnap.connectionState == ConnectionState.waiting) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: SizedBox(
+                              height: 40,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFFF7A00)),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
 
-                      if (disc.recentlyOrdered.isNotEmpty) {
-                        children.addAll([
-                          const _SectionTitle('Recently Ordered'),
-                          const SizedBox(height: 10),
-                          _HorizontalProducts(
-                            products: disc.recentlyOrdered.take(_maxDiscoveryItems).toList(growable: false),
-                          ),
-                          const SizedBox(height: 18),
-                        ]);
-                      }
+                        final disc = dSnap.data ?? _DiscoveryData.empty();
+                        final children = <Widget>[];
 
-                      if (disc.mostOrdered.isNotEmpty) {
-                        children.addAll([
-                          const _SectionTitle('Most Ordered'),
-                          const SizedBox(height: 10),
-                          _HorizontalProducts(
-                            products: disc.mostOrdered.take(_maxDiscoveryItems).toList(growable: false),
-                          ),
-                          const SizedBox(height: 18),
-                        ]);
-                      }
+                        if (disc.recentlyOrdered.isNotEmpty) {
+                          children.addAll([
+                            const _SectionTitle('Recently Ordered'),
+                            const SizedBox(height: 10),
+                            _HorizontalProducts(
+                              products: disc.recentlyOrdered.take(_maxDiscoveryItems).toList(growable: false),
+                            ),
+                            const SizedBox(height: 18),
+                          ]);
+                        }
 
-                      // Newly Added is derived locally and is always available if products exist.
-                      final newly = disc.newlyAdded.isNotEmpty
-                          ? disc.newlyAdded.take(_maxDiscoveryItems).toList(growable: false)
-                          : products.take(_maxDiscoveryItems).toList(growable: false);
+                        if (disc.mostOrdered.isNotEmpty) {
+                          children.addAll([
+                            const _SectionTitle('Most Ordered'),
+                            const SizedBox(height: 10),
+                            _HorizontalProducts(
+                              products: disc.mostOrdered.take(_maxDiscoveryItems).toList(growable: false),
+                            ),
+                            const SizedBox(height: 18),
+                          ]);
+                        }
 
-                      if (newly.isNotEmpty) {
-                        children.addAll([
-                          const _SectionTitle('Newly Added'),
-                          const SizedBox(height: 10),
-                          _HorizontalProducts(
-                            products: newly,
-                          ),
-                        ]);
-                      }
+                        final newly = disc.newlyAdded.isNotEmpty
+                            ? disc.newlyAdded.take(_maxDiscoveryItems).toList(growable: false)
+                            : products.take(_maxDiscoveryItems).toList(growable: false);
 
-                      if (children.isEmpty) return const SizedBox.shrink();
-                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
-                    },
-                  ),
+                        if (newly.isNotEmpty) {
+                          children.addAll([
+                            const _SectionTitle('Newly Added'),
+                            const SizedBox(height: 10),
+                            _HorizontalProducts(products: newly),
+                          ]);
+                        }
+
+                        if (children.isEmpty) return const SizedBox.shrink();
+                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+                      },
+                    ),
+                  ],
                 ],
               ),
             );
@@ -500,7 +555,7 @@ class _HorizontalProducts extends StatelessWidget {
     if (products.isEmpty) return const SizedBox.shrink();
 
     return SizedBox(
-      height: 280,
+      height: 300,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         scrollDirection: Axis.horizontal,

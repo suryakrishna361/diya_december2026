@@ -84,7 +84,7 @@ class DiyaApp extends StatelessWidget {
     ),
 
         '/wholesalers': (_) => RetailerShell(
-              current: NavTab.home,
+              current: NavTab.shop,
               title: null,
               child: const ConnectedWholesalersScreen(),
             ),

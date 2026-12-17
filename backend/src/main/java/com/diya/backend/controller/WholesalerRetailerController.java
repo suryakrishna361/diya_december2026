@@ -376,6 +376,41 @@ public class WholesalerRetailerController {
         return ResponseEntity.ok(resp);
     }
 
+    @PatchMapping("/{retailerId}/gst-number")
+    public ResponseEntity<Map<String, Object>> patchRetailerGstNumber(
+            @PathVariable UUID retailerId,
+            @RequestBody Map<String, Object> body) {
+        Map<String, Object> resp = new HashMap<>();
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String identifier = auth.getName();
+        User user = identifier.contains("@")
+                ? userRepository.findByEmail(identifier).orElse(null)
+                : userRepository.findByPhone(identifier).orElse(null);
+        if (user == null || user.getRole() != User.Role.WHOLESALER) {
+            resp.put("success", false);
+            resp.put("message", "Only wholesalers can update retailer GST number");
+            return ResponseEntity.status(403).body(resp);
+        }
+        Wholesaler wholesaler = wholesalerRepository.findByUserId(user.getId()).orElse(null);
+        if (wholesaler == null) {
+            resp.put("success", false);
+            resp.put("message", "Wholesaler profile not found");
+            return ResponseEntity.badRequest().body(resp);
+        }
+        Retailer retailer = retailerRepository.findById(retailerId).orElse(null);
+        if (retailer == null) {
+            resp.put("success", false);
+            resp.put("message", "Retailer not found");
+            return ResponseEntity.badRequest().body(resp);
+        }
+        String gst = body != null ? (String) body.getOrDefault("gstNumber", null) : null;
+        retailer.setGstNumber(gst != null ? gst.trim().toUpperCase() : null);
+        retailerRepository.save(retailer);
+        resp.put("success", true);
+        resp.put("gstNumber", retailer.getGstNumber());
+        return ResponseEntity.ok(resp);
+    }
+
     @PostMapping("/{retailerId}/block")
     public ResponseEntity<?> blockRetailer(@PathVariable UUID retailerId) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

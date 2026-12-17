@@ -68,7 +68,9 @@ public class RetailerOrderDetailDTO {
     @Builder
     public static class OrderItemDTO {
         private UUID id;
+        private UUID productIdSnapshot;
         private String productNameSnapshot;
+        private String unitSnapshot;
         private Integer qty;
         private BigDecimal unitPriceSnapshot;
         private BigDecimal lineTotal;

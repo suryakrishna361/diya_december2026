@@ -156,3 +156,28 @@
     @apply font-display font-semibold tracking-tight;
   }
 }
+
+@media print {
+  /* Hide everything except the invoice card */
+  body > * { display: none !important; }
+  #root > * { display: none !important; }
+
+  /* Show only the invoice page content */
+  .invoice-print-root { display: block !important; }
+  .invoice-print-root * { display: revert; }
+
+  /* Clean page */
+  @page {
+    margin: 15mm;
+    size: A4;
+  }
+
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Remove card shadows and backgrounds for clean print */
+  .shadow-sm, [class*="shadow"] { box-shadow: none !important; }
+  [class*="bg-gray-50"] { background-color: white !important; }
+}

@@ -205,11 +205,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
     final wholesalerLabel = c!.wholesalerName.isEmpty ? 'Wholesaler' : c.wholesalerName;
     final total = c.totalAmount;
+    final itemCount = items.length;
 
     return Column(
       children: [
         Expanded(
           child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
             itemCount: items.length + 1,
             separatorBuilder: (_, __) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
@@ -220,11 +222,24 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       const Icon(Icons.storefront, color: Color(0xFFFF7A00)),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          wholesalerLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF171717)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              wholesalerLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF171717)),
+                            ),
+                            Text(
+                              '$itemCount item${itemCount == 1 ? '' : 's'}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF737373),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       TextButton(
@@ -245,8 +260,8 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                 child: Row(
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
+                      width: 56,
+                      height: 56,
                       decoration: BoxDecoration(
                         color: const Color(0xFFF5F5F5),
                         borderRadius: BorderRadius.circular(12),
@@ -255,21 +270,13 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                       clipBehavior: Clip.antiAlias,
                       child: (it.productImageUrl ?? '').trim().isEmpty
                           ? const Center(
-                              child: Text(
-                                'No\nImage',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF737373)),
-                              ),
+                              child: Icon(Icons.inventory_2_outlined, size: 24, color: Color(0xFFA3A3A3)),
                             )
                           : Image.network(
                               it.productImageUrl!,
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => const Center(
-                                child: Text(
-                                  'No\nImage',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Color(0xFF737373)),
-                                ),
+                                child: Icon(Icons.inventory_2_outlined, size: 24, color: Color(0xFFA3A3A3)),
                               ),
                             ),
                     ),
@@ -282,12 +289,48 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             it.productName,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF171717)),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                              color: Color(0xFF171717),
+                            ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            '${_fmtInr(it.price)} × ${it.quantity} = ${_fmtInr(it.total)}',
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Color(0xFF737373)),
+                          Row(
+                            children: [
+                              Text(
+                                _fmtInr(it.price),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13,
+                                  color: Color(0xFFFF7A00),
+                                ),
+                              ),
+                              const Text(
+                                ' × ',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF737373)),
+                              ),
+                              Text(
+                                '${it.quantity}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: Color(0xFF171717),
+                                ),
+                              ),
+                              const Text(
+                                ' = ',
+                                style: TextStyle(fontSize: 12, color: Color(0xFF737373)),
+                              ),
+                              Text(
+                                _fmtInr(it.total),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 13,
+                                  color: Color(0xFF171717),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -310,24 +353,61 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             },
           ),
         ),
-        const SizedBox(height: 10),
-        DiyaCard(
+        // Price summary + CTA
+        Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Color(0xFFE5E5E5))),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Column(
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Grand Total',
-                    style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF171717)),
+                  Text(
+                    '$itemCount item${itemCount == 1 ? '' : 's'}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF737373),
+                    ),
                   ),
                   Text(
                     _fmtInr(total),
-                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF171717)),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF737373),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              const Divider(height: 1, color: Color(0xFFE5E5E5)),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Grand Total',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                      color: Color(0xFF171717),
+                    ),
+                  ),
+                  Text(
+                    _fmtInr(total),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 22,
+                      color: Color(0xFFFF7A00),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               DiyaButton(
                 fullWidth: true,
                 text: _placing ? 'Placing order…' : 'Place Order',

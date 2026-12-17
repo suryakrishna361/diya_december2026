@@ -17,7 +17,22 @@ public class InvoicePreviewDTO {
 
     private String invoiceNumber;
     private LocalDateTime invoiceDate;
+
+    // Seller (wholesaler)
+    private String wholesalerName;
+    private String wholesalerGstin;
+    private String wholesalerAddress;
+    private String wholesalerState;
+
+    // Buyer (retailer)
     private String retailerName;
+    private String retailerGstin;
+    private String retailerAddress;
+    private String retailerState;
+    private String retailerPhone;
+
+    /** True if wholesaler GSTIN is missing — block printing until filled. */
+    private Boolean gstinMissing;
 
     private List<InvoicePreviewItemDTO> items;
 

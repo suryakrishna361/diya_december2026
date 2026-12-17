@@ -178,40 +178,74 @@ public class InvoiceService {
         Invoice invoice = invoiceRepository.findById(invoiceId)
                 .orElseThrow(() -> new RuntimeException("Invoice not found"));
 
+        // Wholesaler (seller)
+        Wholesaler wholesaler = invoice.getOrder().getWholesaler();
+        String wholesalerName = wholesaler != null ? wholesaler.getBusinessName() : "";
+        String wholesalerGstin = wholesaler != null ? wholesaler.getGstin() : null;
+        String wholesalerAddress = wholesaler != null ? wholesaler.getAddress() : null;
+        String wholesalerState = wholesaler != null ? wholesaler.getState() : null;
+        boolean gstinMissing = wholesalerGstin == null || wholesalerGstin.isBlank();
+
+        // Retailer (buyer)
+        Retailer retailer = invoice.getRetailer();
         String retailerName = "Unknown";
-        if (invoice.getRetailer() != null) {
-            if (invoice.getRetailer().getUser() != null && invoice.getRetailer().getUser().getName() != null) {
-                retailerName = invoice.getRetailer().getUser().getName();
-            } else if (invoice.getRetailer().getShopName() != null) {
-                retailerName = invoice.getRetailer().getShopName();
+        String retailerGstin = null;
+        String retailerAddress = null;
+        String retailerState = null;
+        String retailerPhone = null;
+        if (retailer != null) {
+            if (retailer.getUser() != null && retailer.getUser().getName() != null) {
+                retailerName = retailer.getUser().getName();
+            } else if (retailer.getShopName() != null) {
+                retailerName = retailer.getShopName();
             }
+            retailerGstin = retailer.getGstNumber();
+            retailerAddress = retailer.getAddress();
+            retailerState = retailer.getState();
+            retailerPhone = retailer.getPhoneContact() != null ? retailer.getPhoneContact()
+                    : (retailer.getUser() != null ? retailer.getUser().getPhone() : null);
         }
 
         List<InvoiceItem> invoiceItems = invoiceItemRepository.findByInvoiceId(invoiceId);
         List<InvoicePreviewDTO.InvoicePreviewItemDTO> itemDtos = new ArrayList<>();
         for (InvoiceItem item : invoiceItems) {
-                Product p = item.getProduct();
-                String productName = p != null ? p.getName() : "Product";
-                String hsnCode = p != null && p.getHsnCode() != null ? p.getHsnCode() : "";
-                String sellingUnit = p != null && p.getSellingUnit() != null ? p.getSellingUnit() : "";
+            Product p = item.getProduct();
+            String productName = p != null ? p.getName() : "Product";
+            String hsnCode = p != null && p.getHsnCode() != null ? p.getHsnCode() : "";
+            // Prefer sellingUnit (e.g. BOX), fall back to main unit (e.g. PCS)
+            String unit = "";
+            if (p != null) {
+                unit = p.getSellingUnit() != null && !p.getSellingUnit().isBlank()
+                        ? p.getSellingUnit()
+                        : (p.getUnit() != null ? p.getUnit() : "");
+            }
 
-                itemDtos.add(InvoicePreviewDTO.InvoicePreviewItemDTO.builder()
-                        .productName(productName)
-                        .hsnCode(hsnCode)
-                        .quantitySellingUnit(item.getQuantitySellingUnit())
-                        .sellingUnit(sellingUnit)
-                        .rate(item.getRate())
-                        .taxableValue(item.getTaxableValue())
-                        .cgst(item.getCgst())
-                        .sgst(item.getSgst())
-                        .lineTotal(item.getLineTotal())
-                        .build());
+            itemDtos.add(InvoicePreviewDTO.InvoicePreviewItemDTO.builder()
+                    .productName(productName)
+                    .hsnCode(hsnCode)
+                    .quantitySellingUnit(item.getQuantitySellingUnit())
+                    .sellingUnit(unit)
+                    .rate(item.getRate())
+                    .taxableValue(item.getTaxableValue())
+                    .cgst(item.getCgst())
+                    .sgst(item.getSgst())
+                    .lineTotal(item.getLineTotal())
+                    .build());
         }
 
         return InvoicePreviewDTO.builder()
                 .invoiceNumber(invoice.getInvoiceNumber())
                 .invoiceDate(invoice.getInvoiceDate())
+                .wholesalerName(wholesalerName)
+                .wholesalerGstin(wholesalerGstin)
+                .wholesalerAddress(wholesalerAddress)
+                .wholesalerState(wholesalerState)
                 .retailerName(retailerName)
+                .retailerGstin(retailerGstin)
+                .retailerAddress(retailerAddress)
+                .retailerState(retailerState)
+                .retailerPhone(retailerPhone)
+                .gstinMissing(gstinMissing)
                 .items(itemDtos)
                 .totalTaxable(invoice.getTotalTaxable())
                 .totalCgst(invoice.getTotalCgst())

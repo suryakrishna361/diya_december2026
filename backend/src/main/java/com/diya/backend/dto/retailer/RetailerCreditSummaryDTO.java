@@ -58,6 +58,9 @@ public class RetailerCreditSummaryDTO {
     /** BEGINNER, BRONZE, SILVER, GOLD, DIAMOND */
     private String tier;
 
+    /** GST number for this retailer (used on tax invoices). */
+    private String gstNumber;
+
     /** APPROVED | BLOCKED | REMOVED — wholesaler–retailer connection lifecycle */
     private String connectionStatus;
 }

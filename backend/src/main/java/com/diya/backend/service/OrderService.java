@@ -740,7 +740,9 @@ public class OrderService {
             for (OrderItem oi : order.getOrderItems()) {
                 items.add(RetailerOrderDetailDTO.OrderItemDTO.builder()
                         .id(oi.getId())
+                        .productIdSnapshot(oi.getProductIdSnapshot())
                         .productNameSnapshot(oi.getProductNameSnapshot())
+                        .unitSnapshot(oi.getUnitSnapshot())
                         .qty(oi.getQty())
                         .unitPriceSnapshot(oi.getUnitPriceSnapshot())
                         .lineTotal(oi.getLineTotal())

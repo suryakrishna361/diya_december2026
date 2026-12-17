@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../models/products/product_dto.dart';
 import '../../widgets/catalogue/product_card.dart';
 import '../../widgets/catalogue/catalogue_go_to_cart_bar.dart';
+import '../../widgets/ui/diya_search_bar.dart';
 import '../../providers/cart_provider.dart';
 import 'catalogue_models.dart';
 import 'subcategory_catalogue_screen.dart';
 
-class CategoryCatalogueScreen extends ConsumerWidget {
+class CategoryCatalogueScreen extends ConsumerStatefulWidget {
   final String wholesalerId;
   final String wholesalerName;
   final CatalogueCategory category;
@@ -19,19 +21,50 @@ class CategoryCatalogueScreen extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final subs = category.subcategories;
-    final products = category.products;
+  ConsumerState<CategoryCatalogueScreen> createState() => _CategoryCatalogueScreenState();
+}
+
+class _CategoryCatalogueScreenState extends ConsumerState<CategoryCatalogueScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  // All products in this category (root + all subcategory products) for search
+  late final List<ProductResponseDTO> _allProducts;
+
+  @override
+  void initState() {
+    super.initState();
+    final all = <ProductResponseDTO>[...widget.category.products];
+    for (final sub in widget.category.subcategories) {
+      all.addAll(sub.products);
+    }
+    _allProducts = List.unmodifiable(all);
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subs = widget.category.subcategories;
+    final products = widget.category.products;
     final cartCount = ref.watch(cartBadgeCountProvider);
     final bottomInset = catalogueScrollBottomInset(cartCount);
 
-    // Layout safety: avoid "Bottom overflowed" on small screens by using
-    // compact subcategory tiles (no fixed-height buttons with long labels).
+    final filtered = _searchQuery.isEmpty
+        ? const <ProductResponseDTO>[]
+        : _allProducts
+            .where((p) => p.name.toLowerCase().contains(_searchQuery.toLowerCase()))
+            .toList(growable: false);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
         title: Text(
-          category.name,
+          widget.category.name,
           style: const TextStyle(fontWeight: FontWeight.w900),
         ),
         backgroundColor: Colors.white,
@@ -41,113 +74,155 @@ class CategoryCatalogueScreen extends ConsumerWidget {
       body: CatalogueGoToCartOverlay(
         child: SafeArea(
           child: CustomScrollView(
-          slivers: [
-            if (subs.isNotEmpty) ...[
+            slivers: [
+              // Search bar
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Subcategories',
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  child: DiyaSearchBar(
+                    controller: _searchCtrl,
+                    hint: 'Search in ${widget.category.name}…',
+                    onChanged: (q) => setState(() => _searchQuery = q.trim()),
+                  ),
+                ),
+              ),
+
+              if (_searchQuery.isNotEmpty) ...[
+                // Search results header
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    child: Text(
+                      filtered.isEmpty
+                          ? 'No products found'
+                          : '${filtered.length} product${filtered.length == 1 ? '' : 's'} found',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF737373),
+                      ),
+                    ),
+                  ),
+                ),
+                if (filtered.isNotEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 0.57,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) => ProductCard(product: filtered[i]),
+                        childCount: filtered.length,
+                      ),
+                    ),
+                  ),
+              ] else ...[
+                // Subcategories
+                if (subs.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Subcategories',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                              color: Color(0xFF171717),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    sliver: SliverGrid(
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 2.2,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, i) {
+                          final s = subs[i];
+                          final initial = s.name.trim().isEmpty ? '?' : s.name.trim()[0].toUpperCase();
+                          return _SubTile(
+                            initial: initial,
+                            label: s.name,
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => SubcategoryCatalogueScreen(
+                                    wholesalerId: widget.wholesalerId,
+                                    wholesalerName: widget.wholesalerName,
+                                    categoryName: widget.category.name,
+                                    subcategory: s,
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                        childCount: subs.length,
+                      ),
+                    ),
+                  ),
+                ],
+
+                if (products.isNotEmpty || subs.isEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                      child: Text(
+                        'Products',
                         style: TextStyle(
                           fontWeight: FontWeight.w900,
                           fontSize: 16,
-                          color: Color(0xFF171717),
+                          color: const Color(0xFF171717),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 2.2,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) {
-                      final s = subs[i];
-                      final initial = s.name.trim().isEmpty ? '?' : s.name.trim()[0].toUpperCase();
-                      return _SubTile(
-                        initial: initial,
-                        label: s.name,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => SubcategoryCatalogueScreen(
-                                wholesalerId: wholesalerId,
-                                wholesalerName: wholesalerName,
-                                categoryName: category.name,
-                                subcategory: s,
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                    childCount: subs.length,
-                  ),
-                ),
-              ),
+                  if (products.isEmpty)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(16, 6, 16, 20),
+                        child: Text(
+                          'No products found in this category.',
+                          style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF737373)),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
+                      sliver: SliverGrid(
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.57,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) => ProductCard(product: products[i]),
+                          childCount: products.length,
+                        ),
+                      ),
+                    ),
+                ],
+              ],
             ],
-
-            // Only show "Products" section when there are root-level products,
-            // or when there are no subcategories (so the user knows the category is empty).
-            if (products.isNotEmpty || subs.isEmpty) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                child: Text(
-                  'Products',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                    color: const Color(0xFF171717),
-                  ),
-                ),
-              ),
-            ),
-
-            if (products.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(16, 6, 16, 20),
-                  child: Text(
-                    'No products found in this category.',
-                    style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF737373)),
-                  ),
-                ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.62,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) {
-                      final p = products[i];
-                      return ProductCard(product: p);
-                    },
-                    childCount: products.length,
-                  ),
-                ),
-              ),
-            ],  // end if (products.isNotEmpty || subs.isEmpty)
-          ],
-        ),
+          ),
         ),
       ),
     );
@@ -233,4 +308,3 @@ class _SubTile extends StatelessWidget {
     );
   }
 }
-

@@ -609,6 +609,7 @@ public class KhatabookService {
                 .city(retailer.getCity() != null ? retailer.getCity() : "")
                 .state(retailer.getState() != null ? retailer.getState() : "")
                 .proprietorName(proprietorName)
+                .gstNumber(retailer.getGstNumber())
                 .totalCompletedPurchaseValue(completedPurchase)
                 .tier(tier)
                 .connectionStatus(conn.getStatus().name())

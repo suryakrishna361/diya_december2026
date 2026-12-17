@@ -49,7 +49,7 @@ public class TallyGatewayService {
                 <TDLMESSAGE>
                   <COLLECTION NAME="DIYA_StockItems">
                     <TYPE>Stock Item</TYPE>
-                    <FETCH>Name, Parent, BaseUnits, HSNSACCode, CGSTRate, SGSTRate, IGSTRate, ClosingBalance, ClosingRate</FETCH>
+                    <FETCH>Name, Parent, BaseUnits, ClosingBalance, ClosingRate, GSTDetails, HSNDetails</FETCH>
                   </COLLECTION>
                 </TDLMESSAGE>
               </TDL>
@@ -252,16 +252,11 @@ public class TallyGatewayService {
                     name = el.getAttribute("NAME");
                 }
                 if (name == null || name.isBlank()) continue;
-                // GST rate: TallyPrime stores CGST + SGST separately; total = CGST*2 or IGST
-                BigDecimal cgst = parseBigDecimal(firstText(el, "CGSTRATE"));
-                BigDecimal sgst = parseBigDecimal(firstText(el, "SGSTRATE"));
-                BigDecimal igst = parseBigDecimal(firstText(el, "IGSTRATE"));
-                BigDecimal gstRate = null;
-                if (cgst != null && sgst != null) {
-                    gstRate = cgst.add(sgst);
-                } else if (igst != null) {
-                    gstRate = igst;
-                }
+                // HSN: GSTDETAILS.LIST.HSNCODE is always empty; real value is in HSNDETAILS.LIST.HSNCODE
+                String hsnCode = firstTextInChild(el, "HSNDETAILS.LIST", "HSNCODE");
+
+                // GST rate: find RATEDETAILS.LIST where GSTRATEDUTYHEAD = IGST
+                BigDecimal gstRate = extractIgstRate(el);
 
                 BigDecimal closingRate = parseBigDecimal(firstText(el, "CLOSINGRATE"));
 
@@ -269,7 +264,7 @@ public class TallyGatewayService {
                         .name(name.trim())
                         .parent(firstText(el, "PARENT"))
                         .baseUnit(firstText(el, "BASEUNITS"))
-                        .hsnCode(firstText(el, "HSNSACCODE"))
+                        .hsnCode(hsnCode)
                         .gstRate(gstRate)
                         .rate(closingRate)
                         .closingBalance(firstText(el, "CLOSINGBALANCE"))
@@ -312,14 +307,23 @@ public class TallyGatewayService {
 
     private Document parseXml(String xml) {
         try {
+            // Tally sends &#4; etc as literal text — these are XML entity refs for illegal XML 1.0
+            // control characters. Strip them before the XML parser tries to decode them.
+            String sanitized = xml.replaceAll("&#([0-8]|1[12]|1[4-9]|2[0-9]|3[01]);", "");
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(false);
             DocumentBuilder builder = factory.newDocumentBuilder();
-            return builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            return builder.parse(new ByteArrayInputStream(sanitized.getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             log.trace("XML parse failed: {}", e.getMessage());
             return null;
         }
+    }
+
+    private String firstTextInChild(Element el, String childTag, String fieldTag) {
+        NodeList children = el.getElementsByTagName(childTag);
+        if (children.getLength() == 0) return null;
+        return firstText((Element) children.item(0), fieldTag);
     }
 
     private String firstText(Element el, String tag) {
@@ -327,6 +331,18 @@ public class TallyGatewayService {
         if (nl.getLength() == 0) return null;
         String text = nl.item(0).getTextContent();
         return (text != null && !text.isBlank()) ? text.trim() : null;
+    }
+
+    private BigDecimal extractIgstRate(Element stockItemEl) {
+        NodeList rateDetailsList = stockItemEl.getElementsByTagName("RATEDETAILS.LIST");
+        for (int i = 0; i < rateDetailsList.getLength(); i++) {
+            Element rateEl = (Element) rateDetailsList.item(i);
+            String dutyHead = firstText(rateEl, "GSTRATEDUTYHEAD");
+            if ("IGST".equalsIgnoreCase(dutyHead)) {
+                return parseBigDecimal(firstText(rateEl, "GSTRATE"));
+            }
+        }
+        return null;
     }
 
     private BigDecimal parseBigDecimal(String val) {

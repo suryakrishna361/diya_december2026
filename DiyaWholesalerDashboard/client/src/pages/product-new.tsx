@@ -89,6 +89,8 @@ export default function AddProductPage() {
   const [categoryCreating, setCategoryCreating] = useState(false);
   const [subCreating, setSubCreating] = useState(false);
 
+  const [unit, setUnit] = useState("");
+
   // Tax & Billing Details (optional)
   const [taxSectionOpen, setTaxSectionOpen] = useState(false);
   const [hsnCode, setHsnCode] = useState("");
@@ -302,6 +304,7 @@ export default function AddProductPage() {
       .then((p: Record<string, unknown>) => {
         if (cancelled) return;
         setName(String(p.name ?? ""));
+        if (p.unit) setUnit(String(p.unit));
         setPrice(p.price != null ? String(p.price) : "");
         setMrp(p.mrp != null ? String(p.mrp) : "");
         setStock(p.stock != null ? String(p.stock) : "");
@@ -499,6 +502,7 @@ export default function AddProductPage() {
         subcategoryId: subcategoryId || undefined,
         imageUrl: finalImageUrl,
       };
+      if (unit.trim()) payload.unit = unit.trim();
       if (hsnCode.trim()) payload.hsnCode = hsnCode.trim();
       if (gstRate !== "") payload.gstRate = Number(gstRate);
       if (taxType) payload.taxType = taxType;
@@ -647,11 +651,18 @@ export default function AddProductPage() {
                 />
                 <Input
                   type="number"
-                  placeholder="MRP"
+                  placeholder="MRP (optional)"
                   value={mrp}
                   onChange={(e) => setMrp(e.target.value)}
                 />
               </div>
+
+              <UnitCombobox
+                label="Unit"
+                value={unit}
+                onChange={setUnit}
+                placeholder="e.g. PCS, KG, BOX"
+              />
 
               <Input
                 type="number"

@@ -25,6 +25,7 @@ export interface RetailerCreditSummary {
   proprietorName?: string;
   totalCompletedPurchaseValue?: number;
   tier?: string;
+  gstNumber?: string | null;
   /** APPROVED | BLOCKED | REMOVED */
   connectionStatus?: string;
 }
@@ -43,6 +44,15 @@ export async function patchRetailerCreditLimit(
   const res = await api.patch(`/wholesaler/retailers/${retailerId}/credit-limit`, {
     creditLimit,
   });
+  return res.data;
+}
+
+/** PATCH /api/wholesaler/retailers/{id}/gst-number */
+export async function patchRetailerGstNumber(
+  retailerId: string,
+  gstNumber: string | null
+): Promise<{ success: boolean; gstNumber?: string | null }> {
+  const res = await api.patch(`/wholesaler/retailers/${retailerId}/gst-number`, { gstNumber });
   return res.data;
 }
 

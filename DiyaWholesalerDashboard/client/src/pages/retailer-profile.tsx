@@ -27,6 +27,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   fetchRetailerCreditSummary,
   patchRetailerCreditLimit,
+  patchRetailerGstNumber,
   blockRetailer,
   unblockRetailer,
   removeRetailerFromList,
@@ -110,6 +111,7 @@ export default function RetailerProfile() {
   const [, setLocation] = useLocation();
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
   const [creditLimitInput, setCreditLimitInput] = useState("");
+  const [gstNumberInput, setGstNumberInput] = useState("");
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -128,7 +130,8 @@ export default function RetailerProfile() {
     setCreditLimitInput(
       v != null && v !== undefined && Number(v) >= 0 ? String(Number(v)) : ""
     );
-  }, [retailerId, data?.creditLimit]);
+    setGstNumberInput(data.gstNumber ?? "");
+  }, [retailerId, data?.creditLimit, data?.gstNumber]);
 
   const saveCreditMutation = useMutation({
     mutationFn: () => {
@@ -153,6 +156,21 @@ export default function RetailerProfile() {
       toast({
         title: "Could not update credit limit",
         description: err?.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const saveGstMutation = useMutation({
+    mutationFn: () => patchRetailerGstNumber(retailerId, gstNumberInput.trim() || null),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["retailer-credit", retailerId] });
+      toast({ title: "GST number saved" });
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Could not save GST number",
+        description: err?.response?.data?.message || err?.message,
         variant: "destructive",
       });
     },
@@ -560,6 +578,31 @@ export default function RetailerProfile() {
                       {saveCreditMutation.isError && (
                         <p className="text-xs text-red-600">{(saveCreditMutation.error as Error)?.message || "Save failed"}</p>
                       )}
+                    </div>
+
+                    {/* GST Number */}
+                    <div className="pt-2 space-y-2 border-t border-gray-100">
+                      <Label className="text-xs text-gray-500">GST Number (for invoices)</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="text"
+                          placeholder="e.g. 29ABCDE1234F1Z5"
+                          value={gstNumberInput}
+                          onChange={(e) => setGstNumberInput(e.target.value.toUpperCase())}
+                          className="h-9 font-mono text-sm"
+                          maxLength={15}
+                          disabled={isRemoved}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="shrink-0"
+                          disabled={saveGstMutation.isPending || !retailerId || isRemoved}
+                          onClick={() => saveGstMutation.mutate()}
+                        >
+                          {saveGstMutation.isPending ? "Saving…" : "Save"}
+                        </Button>
+                      </div>
                     </div>
                  </div>
                  
