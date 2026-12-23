@@ -41,6 +41,14 @@ public class TallySettings {
     @Column(nullable = false, length = 100)
     private String sundryDebtorsGroup = "Sundry Debtors";
 
+    // Production Tally URL (e.g. https://abc.ngrok.io). Null = use localhost:9000.
+    @Column(length = 200)
+    private String tallyUrl;
+
+    // Unique token for the local Tally Bridge exe to authenticate with the backend.
+    @Column
+    private UUID bridgeToken;
+
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 

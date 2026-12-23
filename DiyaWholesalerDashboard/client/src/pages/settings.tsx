@@ -19,6 +19,7 @@ import {
   XCircle,
   Eye,
   EyeOff,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,7 +37,7 @@ import {
 import { WHOLESALER_BUSINESS_TYPES } from "@/lib/businessTypes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import avatarImage from "@assets/generated_images/professional_business_avatar_for_a_wholesaler.png";
-import { tallyPing, getTallySettings, saveTallySettings, type TallySettingsDTO } from "@/services/tally";
+import { tallyPing, getTallySettings, saveTallySettings, downloadBridgeSetup, type TallySettingsDTO } from "@/services/tally";
 import { useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { mergeAuthProfile } from "@/lib/accountProfile";
@@ -206,9 +207,11 @@ export default function SettingsPage() {
     upiLedgerName: "UPI",
     neftLedgerName: null,
     sundryDebtorsGroup: "Sundry Debtors",
+    tallyUrl: "",
   });
   const [tallySettingsLoading, setTallySettingsLoading] = useState(false);
   const [tallySettingsSaving, setTallySettingsSaving] = useState(false);
+  const [bridgeConfigDownloading, setBridgeConfigDownloading] = useState(false);
 
   useEffect(() => {
     setTallySettingsLoading(true);
@@ -217,6 +220,17 @@ export default function SettingsPage() {
       .catch(() => {/* keep defaults */})
       .finally(() => setTallySettingsLoading(false));
   }, []);
+
+  const handleDownloadBridgeSetup = async () => {
+    setBridgeConfigDownloading(true);
+    try {
+      await downloadBridgeSetup();
+    } catch {
+      toast({ title: "Download failed", description: "Could not generate bridge setup.", variant: "destructive" });
+    } finally {
+      setBridgeConfigDownloading(false);
+    }
+  };
 
   const handleSaveTallySettings = async () => {
     setTallySettingsSaving(true);
@@ -768,6 +782,69 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
+              {/* Bridge Setup */}
+              <Card className="bg-white border-gray-200 shadow-sm">
+                <CardHeader>
+                  <CardTitle>Tally Bridge Setup</CardTitle>
+                  <CardDescription>
+                    Install the bridge once — after that, Tally sync works automatically every time you use DIYA.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-5">
+                  {/* Steps */}
+                  <div className="space-y-3">
+                    {[
+                      {
+                        step: "1",
+                        title: "Download Bridge Setup",
+                        desc: "Click the button below — downloads a zip with everything you need.",
+                      },
+                      {
+                        step: "2",
+                        title: "Extract the zip anywhere",
+                        desc: "Desktop or any folder works. You'll see DIYATallyBridge.exe inside.",
+                      },
+                      {
+                        step: "3",
+                        title: "Double-click DIYATallyBridge.exe",
+                        desc: "A green dot appears in your taskbar (bottom-right corner). That's it — you're connected.",
+                      },
+                      {
+                        step: "4",
+                        title: "Done — works automatically",
+                        desc: "The bridge starts itself every time you turn on your computer. No terminal, no config.",
+                      },
+                    ].map(({ step, title, desc }) => (
+                      <div key={step} className="flex gap-3">
+                        <div className="flex-shrink-0 h-7 w-7 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center">
+                          {step}
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-gray-800">{title}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{desc}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <Button
+                    type="button"
+                    className="bg-primary hover:bg-primary/90 text-white gap-2"
+                    onClick={handleDownloadBridgeSetup}
+                    disabled={bridgeConfigDownloading}
+                  >
+                    {bridgeConfigDownloading
+                      ? <><Loader2 className="h-4 w-4 animate-spin" /> Preparing…</>
+                      : <><Download className="h-4 w-4" /> Download Bridge Setup (.zip)</>
+                    }
+                  </Button>
+
+                  <p className="text-xs text-gray-400">
+                    Windows only · Requires Tally to be open with HTTP Server enabled on port 9000
+                  </p>
+                </CardContent>
+              </Card>
+
               {/* Import Products */}
               <Card className="bg-white border-gray-200 shadow-sm">
                 <CardHeader>
@@ -804,6 +881,21 @@ export default function SettingsPage() {
                     </div>
                   ) : (
                     <>
+                      {/* Tally Server URL */}
+                      <div className="space-y-2 pb-4 border-b border-gray-100">
+                        <Label>Tally Server URL</Label>
+                        <Input
+                          value={tallySettings.tallyUrl ?? ""}
+                          onChange={(e) => setTallySettings(s => ({ ...s, tallyUrl: e.target.value }))}
+                          placeholder="http://localhost:9000"
+                        />
+                        <p className="text-xs text-gray-500">
+                          Leave blank to use <code className="bg-gray-100 px-1 rounded">localhost:9000</code> (works only in development).
+                          In production, run <code className="bg-gray-100 px-1 rounded">ngrok http 9000</code> on your Tally PC
+                          and paste the HTTPS URL here (e.g. <code className="bg-gray-100 px-1 rounded">https://abc123.ngrok.io</code>).
+                        </p>
+                      </div>
+
                       <div className="grid md:grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label>Sales Ledger</Label>

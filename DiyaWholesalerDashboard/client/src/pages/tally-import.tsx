@@ -17,15 +17,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import {
-  tallyPing,
-  previewTallyImport,
-  runTallyImport,
+  createTallyJob,
+  pollJob,
   type TallyImportPreviewDTO,
   type TallyImportResultDTO,
   type CategoryPreview,
 } from "@/services/tally";
 
-type Step = "idle" | "previewing" | "preview_ready" | "importing" | "done" | "error";
+type Step = "idle" | "waiting_bridge" | "preview_ready" | "importing" | "done" | "error";
 
 export default function TallyImportPage() {
   const [, setLocation] = useLocation();
@@ -38,26 +37,29 @@ export default function TallyImportPage() {
   const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({});
 
   const handlePreview = async () => {
-    setStep("previewing");
+    setStep("waiting_bridge");
     setErrorMsg("");
     try {
-      // First verify Tally is reachable
-      const ping = await tallyPing();
-      if (!ping.connected) {
-        setErrorMsg("Tally is not running or not reachable. Open Tally on this computer and try again.");
+      const job = await createTallyJob("TALLY_PREVIEW");
+      const completed = await pollJob(job.id);
+      if (completed.status === "COMPLETED") {
+        const data = completed.resultData as TallyImportPreviewDTO;
+        if (!data || data.totalFound === 0) {
+          setErrorMsg("Tally returned 0 stock items. Make sure your Tally company has products entered.");
+          setStep("error");
+          return;
+        }
+        setPreview(data);
+        setStep("preview_ready");
+      } else if (completed.status === "EXPIRED") {
+        setErrorMsg("Tally Bridge did not respond. Make sure DIYATallyBridge.exe is running on this computer.");
         setStep("error");
-        return;
-      }
-      const data = await previewTallyImport();
-      if (data.totalFound === 0) {
-        setErrorMsg("Tally is connected but returned 0 stock items. Make sure your Tally company has products entered.");
+      } else {
+        setErrorMsg(completed.errorMessage || "Could not read from Tally. Is Tally open with a company loaded?");
         setStep("error");
-        return;
       }
-      setPreview(data);
-      setStep("preview_ready");
     } catch (e: any) {
-      setErrorMsg(e?.response?.data?.message || e?.message || "Could not load preview. Check Tally connection.");
+      setErrorMsg(e?.message || "Could not connect. Check that DIYATallyBridge.exe is running.");
       setStep("error");
     }
   };
@@ -65,13 +67,23 @@ export default function TallyImportPage() {
   const handleImport = async () => {
     setStep("importing");
     try {
-      const data = await runTallyImport();
-      setResult(data);
-      setStep("done");
+      const job = await createTallyJob("TALLY_IMPORT");
+      const completed = await pollJob(job.id);
+      if (completed.status === "COMPLETED") {
+        setResult(completed.resultData as TallyImportResultDTO);
+        setStep("done");
+      } else {
+        toast({
+          title: "Import failed",
+          description: completed.errorMessage || "Something went wrong.",
+          variant: "destructive",
+        });
+        setStep("preview_ready");
+      }
     } catch (e: any) {
       toast({
         title: "Import failed",
-        description: e?.response?.data?.message || e?.message || "Something went wrong.",
+        description: e?.message || "Something went wrong.",
         variant: "destructive",
       });
       setStep("preview_ready");
@@ -109,26 +121,31 @@ export default function TallyImportPage() {
               <li>Products already in DIYA (same name) are skipped — no duplicates</li>
             </ul>
             <p className="text-xs text-blue-700 pt-1">
-              Make sure Tally is open on this computer before clicking preview.
+              Make sure <strong>DIYATallyBridge.exe</strong> is running and Tally is open before clicking preview.
             </p>
           </CardContent>
         </Card>
       )}
 
-      {/* Loading */}
-      {(step === "previewing" || step === "importing") && (
+      {/* Loading / waiting for bridge */}
+      {(step === "waiting_bridge" || step === "importing") && (
         <Card>
           <CardContent className="pt-8 pb-8 flex flex-col items-center gap-4 text-center">
             <Loader2 className="h-10 w-10 animate-spin text-primary" />
             <div>
               <p className="font-medium text-gray-900">
-                {step === "previewing" ? "Reading from Tally…" : "Importing products…"}
+                {step === "waiting_bridge" ? "Waiting for Tally Bridge…" : "Importing products…"}
               </p>
               <p className="text-sm text-gray-500 mt-1">
-                {step === "previewing"
-                  ? "Connecting to Tally and fetching your stock items."
-                  : "Creating categories and products. This may take a moment."}
+                {step === "waiting_bridge"
+                  ? "Bridge is reading your stock items from Tally. This takes a few seconds."
+                  : "Creating categories and products in DIYA. This may take a moment."}
               </p>
+              {step === "waiting_bridge" && (
+                <p className="text-xs text-gray-400 mt-2">
+                  Make sure DIYATallyBridge.exe is running and Tally is open.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -254,7 +271,7 @@ export default function TallyImportPage() {
         <Button
           className="bg-primary hover:bg-primary/90 text-white gap-2"
           onClick={handlePreview}
-          disabled={step === "previewing"}
+          disabled={step === "waiting_bridge"}
         >
           <RefreshCw className="h-4 w-4" />
           {step === "error" ? "Retry Preview" : "Preview Import"}

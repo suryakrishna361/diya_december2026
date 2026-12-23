@@ -22,6 +22,7 @@ public class TallyImportService {
     private static final String UNCATEGORIZED = "Uncategorized";
 
     private final TallyGatewayService tallyGatewayService;
+    private final TallySettingsService tallySettingsService;
     private final WholesalerRepository wholesalerRepository;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
@@ -36,14 +37,20 @@ public class TallyImportService {
                 .orElseThrow(() -> new RuntimeException("Wholesaler not found"));
     }
 
-    /**
-     * Preview what will happen on import — no data is written.
-     */
     @Transactional(readOnly = true)
     public TallyImportPreviewDTO preview(String identifier) {
         Wholesaler wholesaler = resolveWholesaler(identifier);
-        List<TallyStockItemDTO> items = tallyGatewayService.fetchStockItems();
+        String tallyUrl = tallySettingsService.getTallyUrl(identifier);
+        List<TallyStockItemDTO> items = tallyGatewayService.fetchStockItems(tallyUrl);
+        return buildPreview(wholesaler, items);
+    }
 
+    @Transactional(readOnly = true)
+    public TallyImportPreviewDTO previewFromItems(Wholesaler wholesaler, List<TallyStockItemDTO> items) {
+        return buildPreview(wholesaler, items);
+    }
+
+    private TallyImportPreviewDTO buildPreview(Wholesaler wholesaler, List<TallyStockItemDTO> items) {
         Set<String> existingNames = existingProductNames(wholesaler.getId());
         Set<String> existingCatNames = existingCategoryNames(wholesaler.getId());
 
@@ -109,8 +116,17 @@ public class TallyImportService {
     @Transactional
     public TallyImportResultDTO importProducts(String identifier) {
         Wholesaler wholesaler = resolveWholesaler(identifier);
-        List<TallyStockItemDTO> items = tallyGatewayService.fetchStockItems();
+        String tallyUrl = tallySettingsService.getTallyUrl(identifier);
+        List<TallyStockItemDTO> items = tallyGatewayService.fetchStockItems(tallyUrl);
+        return doImport(wholesaler, items);
+    }
 
+    @Transactional
+    public TallyImportResultDTO importFromItems(Wholesaler wholesaler, List<TallyStockItemDTO> items) {
+        return doImport(wholesaler, items);
+    }
+
+    private TallyImportResultDTO doImport(Wholesaler wholesaler, List<TallyStockItemDTO> items) {
         if (items.isEmpty()) {
             return TallyImportResultDTO.builder()
                     .totalFound(0).categoriesCreated(0).productsCreated(0).productsSkipped(0)

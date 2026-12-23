@@ -65,7 +65,7 @@ class TallyImportServiceTest {
         TallyStockItemDTO tallyItem = TallyStockItemDTO.builder()
                 .name("Dove Soaps").parent("Soaps").baseUnit("PCS")
                 .rate(BigDecimal.valueOf(45)).build();
-        when(tallyGatewayService.fetchStockItems()).thenReturn(List.of(tallyItem));
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(List.of(tallyItem));
 
         TallyImportPreviewDTO preview = service.preview("test@test.com");
 
@@ -97,7 +97,7 @@ class TallyImportServiceTest {
         TallyStockItemDTO tallyItem = TallyStockItemDTO.builder()
                 .name("Surf Excel 1kg").parent("Detergents").baseUnit("PCS")
                 .rate(BigDecimal.valueOf(100)).build();
-        when(tallyGatewayService.fetchStockItems()).thenReturn(List.of(tallyItem));
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(List.of(tallyItem));
 
         TallyImportPreviewDTO preview = service.preview("test@test.com");
 
@@ -129,7 +129,7 @@ class TallyImportServiceTest {
         TallyStockItemDTO item = TallyStockItemDTO.builder()
                 .name("Dove Soaps").parent("Soaps").baseUnit("Pcs")
                 .rate(BigDecimal.valueOf(45)).closingBalance("100.00 Pcs").build();
-        when(tallyGatewayService.fetchStockItems()).thenReturn(List.of(item));
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(List.of(item));
 
         service.importProducts("test@test.com");
 
@@ -161,7 +161,7 @@ class TallyImportServiceTest {
         TallyStockItemDTO item = TallyStockItemDTO.builder()
                 .name("Parle-G 100g").parent("Biscuits").baseUnit("PCS")
                 .rate(null).closingBalance("200.00 Pcs").build();
-        when(tallyGatewayService.fetchStockItems()).thenReturn(List.of(item));
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(List.of(item));
 
         service.importProducts("test@test.com");
 
@@ -190,7 +190,7 @@ class TallyImportServiceTest {
         TallyStockItemDTO item = TallyStockItemDTO.builder()
                 .name("Some Item").parent("Primary") // ← Tally's default uncategorized group
                 .baseUnit("PCS").rate(BigDecimal.TEN).build();
-        when(tallyGatewayService.fetchStockItems()).thenReturn(List.of(item));
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(List.of(item));
 
         service.importProducts("test@test.com");
 
@@ -216,7 +216,7 @@ class TallyImportServiceTest {
         TallyStockItemDTO item = TallyStockItemDTO.builder()
                 .name("No Group Item").parent(null)
                 .baseUnit("PCS").rate(BigDecimal.TEN).build();
-        when(tallyGatewayService.fetchStockItems()).thenReturn(List.of(item));
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(List.of(item));
 
         service.importProducts("test@test.com");
 
@@ -228,7 +228,7 @@ class TallyImportServiceTest {
     @Test
     @DisplayName("Import: returns zero counts when Tally has no items")
     void importProducts_returnsZero_whenTallyEmpty() {
-        when(tallyGatewayService.fetchStockItems()).thenReturn(Collections.emptyList());
+        when(tallyGatewayService.fetchStockItems(any())).thenReturn(Collections.emptyList());
 
         TallyImportResultDTO result = service.importProducts("test@test.com");
 

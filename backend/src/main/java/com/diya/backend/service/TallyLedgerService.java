@@ -46,37 +46,37 @@ public class TallyLedgerService {
 
     private final TallyGatewayService tallyGatewayService;
 
-    public void ensurePartyLedger(String retailerName) {
+    public void ensurePartyLedger(String tallyUrl, String retailerName) {
         if (retailerName == null || retailerName.isBlank()) {
             retailerName = "Retailer";
         }
         String safe = escapeXml(retailerName.trim());
         String xml = String.format(LEDGER_IMPORT_TEMPLATE, safe, safe, escapeXml(SUNDRY_DEBTORS));
-        tallyGatewayService.postXml(xml);
+        tallyGatewayService.postXml(tallyUrl, xml);
         log.trace("Tally: ensured party ledger for {}", retailerName);
     }
 
-    public void ensureSalesLedger() {
+    public void ensureSalesLedger(String tallyUrl) {
         String xml = String.format(LEDGER_IMPORT_TEMPLATE,
                 escapeXml(SALES_LEDGER),
                 escapeXml(SALES_LEDGER),
                 escapeXml(SALES_ACCOUNTS));
-        tallyGatewayService.postXml(xml);
+        tallyGatewayService.postXml(tallyUrl, xml);
         log.trace("Tally: ensured sales ledger");
     }
 
-    public void ensureTaxLedgers() {
+    public void ensureTaxLedgers(String tallyUrl) {
         String group = escapeXml(DUTIES_AND_TAXES);
         String cgstXml = String.format(LEDGER_IMPORT_TEMPLATE,
                 escapeXml(OUTPUT_CGST),
                 escapeXml(OUTPUT_CGST),
                 group);
-        tallyGatewayService.postXml(cgstXml);
+        tallyGatewayService.postXml(tallyUrl, cgstXml);
         String sgstXml = String.format(LEDGER_IMPORT_TEMPLATE,
                 escapeXml(OUTPUT_SGST),
                 escapeXml(OUTPUT_SGST),
                 group);
-        tallyGatewayService.postXml(sgstXml);
+        tallyGatewayService.postXml(tallyUrl, sgstXml);
         log.trace("Tally: ensured tax ledgers (Output CGST, Output SGST)");
     }
 

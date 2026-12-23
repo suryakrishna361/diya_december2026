@@ -53,6 +53,16 @@ public class Invoice {
     @Column(precision = 19, scale = 2, nullable = false)
     private BigDecimal totalSgst;
 
+    // For inter-state supplies; zero for intra-state
+    @Builder.Default
+    @Column(precision = 19, scale = 2, nullable = false)
+    private BigDecimal totalIgst = BigDecimal.ZERO;
+
+    // Frozen at finalization — determines whether IGST or CGST+SGST applies
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean isInterState = false;
+
     @Column(precision = 19, scale = 2, nullable = false)
     private BigDecimal grandTotal;
 

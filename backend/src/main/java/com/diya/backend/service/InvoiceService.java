@@ -67,9 +67,12 @@ public class InvoiceService {
             throw new RuntimeException("Invoice can only be generated for ACCEPTED, DISPATCHED or DELIVERED orders");
         }
 
+        boolean interState = isInterState(wholesaler.getState(), order.getRetailer().getState());
+
         BigDecimal totalTaxable = BigDecimal.ZERO;
         BigDecimal totalCgst = BigDecimal.ZERO;
         BigDecimal totalSgst = BigDecimal.ZERO;
+        BigDecimal totalIgst = BigDecimal.ZERO;
         List<InvoiceItem> itemsToSave = new ArrayList<>();
 
         for (OrderItem oi : order.getOrderItems()) {
@@ -95,13 +98,27 @@ public class InvoiceService {
 
             BigDecimal gstRatePct = product.getGstRate() != null ? product.getGstRate() : BigDecimal.ZERO;
             BigDecimal totalGst = taxableValue.multiply(gstRatePct).divide(BigDecimal.valueOf(100), SCALE, ROUNDING);
-            BigDecimal cgst = totalGst.divide(BigDecimal.valueOf(2), SCALE, ROUNDING);
-            BigDecimal sgst = totalGst.subtract(cgst);
+
+            BigDecimal cgst, sgst, igst;
+            if (interState) {
+                igst = totalGst;
+                cgst = BigDecimal.ZERO;
+                sgst = BigDecimal.ZERO;
+            } else {
+                cgst = totalGst.divide(BigDecimal.valueOf(2), SCALE, ROUNDING);
+                sgst = totalGst.subtract(cgst);
+                igst = BigDecimal.ZERO;
+            }
             BigDecimal lineTotal = taxableValue.add(totalGst).setScale(SCALE, ROUNDING);
 
             totalTaxable = totalTaxable.add(taxableValue);
             totalCgst = totalCgst.add(cgst);
             totalSgst = totalSgst.add(sgst);
+            totalIgst = totalIgst.add(igst);
+
+            String resolvedUnit = product.getSellingUnit() != null && !product.getSellingUnit().isBlank()
+                    ? product.getSellingUnit()
+                    : (product.getUnit() != null ? product.getUnit() : "");
 
             InvoiceItem item = InvoiceItem.builder()
                     .quantitySellingUnit(qtySelling)
@@ -110,13 +127,18 @@ public class InvoiceService {
                     .taxableValue(taxableValue)
                     .cgst(cgst)
                     .sgst(sgst)
+                    .igst(igst)
                     .lineTotal(lineTotal)
                     .product(product)
+                    .productNameSnapshot(product.getName())
+                    .hsnCodeSnapshot(product.getHsnCode())
+                    .gstRateSnapshot(product.getGstRate())
+                    .sellingUnitSnapshot(resolvedUnit)
                     .build();
             itemsToSave.add(item);
         }
 
-        BigDecimal grandTotal = totalTaxable.add(totalCgst).add(totalSgst).setScale(SCALE, ROUNDING);
+        BigDecimal grandTotal = totalTaxable.add(totalCgst).add(totalSgst).add(totalIgst).setScale(SCALE, ROUNDING);
 
         String invoiceNumber = nextInvoiceNumber();
         LocalDateTime now = LocalDateTime.now();
@@ -130,6 +152,8 @@ public class InvoiceService {
                 .totalTaxable(totalTaxable)
                 .totalCgst(totalCgst)
                 .totalSgst(totalSgst)
+                .totalIgst(totalIgst)
+                .isInterState(interState)
                 .grandTotal(grandTotal)
                 .build();
         invoice = invoiceRepository.save(invoice);
@@ -210,15 +234,20 @@ public class InvoiceService {
         List<InvoicePreviewDTO.InvoicePreviewItemDTO> itemDtos = new ArrayList<>();
         for (InvoiceItem item : invoiceItems) {
             Product p = item.getProduct();
-            String productName = p != null ? p.getName() : "Product";
-            String hsnCode = p != null && p.getHsnCode() != null ? p.getHsnCode() : "";
-            // Prefer sellingUnit (e.g. BOX), fall back to main unit (e.g. PCS)
-            String unit = "";
-            if (p != null) {
-                unit = p.getSellingUnit() != null && !p.getSellingUnit().isBlank()
-                        ? p.getSellingUnit()
-                        : (p.getUnit() != null ? p.getUnit() : "");
-            }
+            // Prefer snapshots (frozen at invoice time). Fall back to live product for old invoices.
+            String productName = item.getProductNameSnapshot() != null
+                    ? item.getProductNameSnapshot()
+                    : (p != null ? p.getName() : "Product");
+            String hsnCode = item.getHsnCodeSnapshot() != null
+                    ? item.getHsnCodeSnapshot()
+                    : (p != null && p.getHsnCode() != null ? p.getHsnCode() : "");
+            String unit = item.getSellingUnitSnapshot() != null
+                    ? item.getSellingUnitSnapshot()
+                    : (p != null
+                        ? (p.getSellingUnit() != null && !p.getSellingUnit().isBlank()
+                            ? p.getSellingUnit()
+                            : (p.getUnit() != null ? p.getUnit() : ""))
+                        : "");
 
             itemDtos.add(InvoicePreviewDTO.InvoicePreviewItemDTO.builder()
                     .productName(productName)
@@ -229,6 +258,7 @@ public class InvoiceService {
                     .taxableValue(item.getTaxableValue())
                     .cgst(item.getCgst())
                     .sgst(item.getSgst())
+                    .igst(item.getIgst())
                     .lineTotal(item.getLineTotal())
                     .build());
         }
@@ -250,14 +280,26 @@ public class InvoiceService {
                 .totalTaxable(invoice.getTotalTaxable())
                 .totalCgst(invoice.getTotalCgst())
                 .totalSgst(invoice.getTotalSgst())
+                .totalIgst(invoice.getTotalIgst())
+                .isInterState(invoice.getIsInterState())
                 .grandTotal(invoice.getGrandTotal())
                 .tallyExported(invoice.getTallyExported())
                 .build();
     }
 
+    private boolean isInterState(String sellerState, String buyerState) {
+        if (sellerState == null || sellerState.isBlank()) return false;
+        if (buyerState == null || buyerState.isBlank()) return false;
+        return !sellerState.trim().equalsIgnoreCase(buyerState.trim());
+    }
+
     private String nextInvoiceNumber() {
-        int year = Year.now().getValue();
-        String prefix = "INV-" + year + "-";
+        // Financial year runs April–March. INV-2026-27-00001 means FY 2026-2027.
+        java.time.LocalDate today = java.time.LocalDate.now();
+        int fyStart = today.getMonthValue() >= 4 ? today.getYear() : today.getYear() - 1;
+        int fyEnd = fyStart + 1;
+        String prefix = "INV-" + fyStart + "-" + String.valueOf(fyEnd).substring(2) + "-";
+
         List<Invoice> existing = invoiceRepository.findByInvoiceNumberStartingWithOrderByInvoiceNumberDesc(prefix);
         int nextSeq = 1;
         if (!existing.isEmpty()) {

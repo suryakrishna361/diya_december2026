@@ -30,6 +30,7 @@ import CategoryDetailPage from "./pages/CategoryDetailPage";
 import ConnectionRequestsPage from "@/pages/connection-requests";
 import PaymentsPage from "@/pages/payments";
 import TallyImportPage from "@/pages/tally-import";
+import Gstr1Page from "@/pages/gstr1";
 
 function AppLayout({ children }: { children: React.ReactNode }) {
   return <Layout>{children}</Layout>;
@@ -139,6 +140,10 @@ function Router() {
 
       <Route path="/tally-import">
         <PrivateRoute><AppLayout><TallyImportPage /></AppLayout></PrivateRoute>
+      </Route>
+
+      <Route path="/gstr1">
+        <PrivateRoute><AppLayout><Gstr1Page /></AppLayout></PrivateRoute>
       </Route>
 
       <Route component={NotFound} />

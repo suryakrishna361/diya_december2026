@@ -39,7 +39,11 @@ public class InvoicePreviewDTO {
     private BigDecimal totalTaxable;
     private BigDecimal totalCgst;
     private BigDecimal totalSgst;
+    private BigDecimal totalIgst;
     private BigDecimal grandTotal;
+
+    /** True when buyer and seller are in different states — IGST applies instead of CGST+SGST. */
+    private Boolean isInterState;
 
     /** Whether this invoice has been exported to Tally. */
     private Boolean tallyExported;
@@ -57,6 +61,7 @@ public class InvoicePreviewDTO {
         private BigDecimal taxableValue;
         private BigDecimal cgst;
         private BigDecimal sgst;
+        private BigDecimal igst;
         private BigDecimal lineTotal;
     }
 }

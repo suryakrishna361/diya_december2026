@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,4 +23,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     @Query("SELECT i FROM Invoice i WHERE i.invoiceNumber LIKE CONCAT(:prefix, '%') ORDER BY i.invoiceNumber DESC")
     List<Invoice> findByInvoiceNumberStartingWithOrderByInvoiceNumberDesc(@Param("prefix") String prefix);
+
+    @Query("SELECT i FROM Invoice i WHERE i.order.wholesaler.id = :wholesalerId " +
+           "AND i.invoiceDate >= :start AND i.invoiceDate < :end " +
+           "AND i.status = 'FINALIZED' ORDER BY i.invoiceDate ASC")
+    List<Invoice> findByWholesalerAndPeriod(@Param("wholesalerId") UUID wholesalerId,
+                                             @Param("start") LocalDateTime start,
+                                             @Param("end") LocalDateTime end);
 }

@@ -8,4 +8,6 @@ import java.util.UUID;
 
 public interface TallySettingsRepository extends JpaRepository<TallySettings, UUID> {
     Optional<TallySettings> findByWholesalerId(UUID wholesalerId);
+
+    Optional<TallySettings> findByBridgeToken(UUID bridgeToken);
 }

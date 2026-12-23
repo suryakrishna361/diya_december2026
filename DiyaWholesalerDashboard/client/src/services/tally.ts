@@ -11,6 +11,8 @@ export interface TallySettingsDTO {
   upiLedgerName: string;
   neftLedgerName: string | null;
   sundryDebtorsGroup: string;
+  /** Production Tally URL (e.g. https://abc.ngrok.io). Empty = use localhost:9000. */
+  tallyUrl?: string | null;
 }
 
 export interface TallyStockItemDTO {
@@ -101,4 +103,53 @@ export async function previewTallyImport(): Promise<TallyImportPreviewDTO> {
 export async function runTallyImport(): Promise<TallyImportResultDTO> {
   const res = await api.post<TallyImportResultDTO>("/tally/import/products");
   return res.data;
+}
+
+// ── Job-based API (production bridge flow) ───────────────────────────────────
+
+export interface TallyJobDTO {
+  id: string;
+  jobType: string;
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED" | "FAILED" | "EXPIRED";
+  resultData?: any;
+  errorMessage?: string;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export async function createTallyJob(jobType: "TALLY_PREVIEW" | "TALLY_IMPORT"): Promise<TallyJobDTO> {
+  const res = await api.post<TallyJobDTO>("/tally/jobs", { jobType });
+  return res.data;
+}
+
+export async function getTallyJob(jobId: string): Promise<TallyJobDTO> {
+  const res = await api.get<TallyJobDTO>(`/tally/jobs/${jobId}`);
+  return res.data;
+}
+
+export async function getBridgeSetup(): Promise<Record<string, any>> {
+  const res = await api.get<Record<string, any>>("/tally/bridge/setup");
+  return res.data;
+}
+
+export async function downloadBridgeSetup(): Promise<void> {
+  const res = await api.get("/tally/bridge/download", { responseType: "blob" });
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "DIYATallyBridge_setup.zip";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export async function pollJob(jobId: string, maxWaitMs = 90000): Promise<TallyJobDTO> {
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    await new Promise((r) => setTimeout(r, 3000));
+    const job = await getTallyJob(jobId);
+    if (["COMPLETED", "FAILED", "EXPIRED"].includes(job.status)) return job;
+  }
+  throw new Error("Tally Bridge did not respond in time. Is DIYATallyBridge.exe running on this computer?");
 }

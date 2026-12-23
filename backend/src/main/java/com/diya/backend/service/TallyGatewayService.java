@@ -28,7 +28,7 @@ import java.util.Optional;
 @Slf4j
 public class TallyGatewayService {
 
-    private static final String TALLY_URL = "http://localhost:9000";
+    private static final String DEFAULT_TALLY_URL = "http://localhost:9000";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
 
@@ -89,14 +89,15 @@ public class TallyGatewayService {
      * Verifies Tally is running and returns the first open company name.
      * No credentials, no invoice export. Connectivity check only.
      */
-    public TallyPingResponse ping() {
+    public TallyPingResponse ping(String tallyUrl) {
+        String url = effectiveUrl(tallyUrl);
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.parseMediaType("text/xml"));
 
             HttpEntity<String> entity = new HttpEntity<>(LIST_COMPANIES_XML, headers);
             ResponseEntity<String> response = tallyRestTemplate.exchange(
-                    TALLY_URL,
+                    url,
                     HttpMethod.POST,
                     entity,
                     String.class
@@ -127,7 +128,7 @@ public class TallyGatewayService {
      * Post raw XML to Tally (e.g. IMPORT for ledger creation, voucher).
      * Uses same URL and timeout as ping. Throws on failure.
      */
-    public void postXml(String xml) {
+    public void postXml(String tallyUrl, String xml) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/xml"));
         HttpEntity<String> entity = new HttpEntity<>(xml, headers);
@@ -136,13 +137,13 @@ public class TallyGatewayService {
                 {}
                 ===== TALLY GATEWAY REQUEST END =====
                 """, xml);
-        tallyRestTemplate.exchange(TALLY_URL, HttpMethod.POST, entity, String.class);
+        tallyRestTemplate.exchange(effectiveUrl(tallyUrl), HttpMethod.POST, entity, String.class);
     }
 
     /**
      * Post raw XML to Tally and return response body (e.g. to check CREATED status).
      */
-    public String postXmlAndGetResponse(String xml) {
+    public String postXmlAndGetResponse(String tallyUrl, String xml) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.parseMediaType("text/xml"));
         HttpEntity<String> entity = new HttpEntity<>(xml, headers);
@@ -152,7 +153,7 @@ public class TallyGatewayService {
                 ===== TALLY GATEWAY REQUEST END =====
                 """, xml);
         ResponseEntity<String> response = tallyRestTemplate.exchange(
-                TALLY_URL, HttpMethod.POST, entity, String.class);
+                effectiveUrl(tallyUrl), HttpMethod.POST, entity, String.class);
         String responseBody = response.getBody() != null ? response.getBody() : "";
         log.info("""
                 ===== TALLY GATEWAY RESPONSE START =====
@@ -164,21 +165,17 @@ public class TallyGatewayService {
     }
 
     /** Returns the raw XML response from Tally for the stock items request — for debugging. */
-    public String fetchRawStockXml() {
+    public String fetchRawStockXml(String tallyUrl) {
         try {
-            return postXmlAndGetResponse(FETCH_STOCK_ITEMS_XML);
+            return postXmlAndGetResponse(tallyUrl, FETCH_STOCK_ITEMS_XML);
         } catch (Exception e) {
             return "ERROR: " + e.getMessage();
         }
     }
 
-    /**
-     * Fetch all stock items from the open Tally company.
-     * Returns empty list if Tally is unreachable.
-     */
-    public List<TallyStockItemDTO> fetchStockItems() {
+    public List<TallyStockItemDTO> fetchStockItems(String tallyUrl) {
         try {
-            String response = postXmlAndGetResponse(FETCH_STOCK_ITEMS_XML);
+            String response = postXmlAndGetResponse(tallyUrl, FETCH_STOCK_ITEMS_XML);
             return parseStockItems(response);
         } catch (Exception e) {
             log.warn("Failed to fetch Tally stock items: {}", e.getMessage());
@@ -186,21 +183,21 @@ public class TallyGatewayService {
         }
     }
 
-    /**
-     * Fetch all Sundry Debtors (party ledgers) from the open Tally company.
-     * Returns empty list if Tally is unreachable.
-     */
-    public List<TallyPartyDTO> fetchParties(String sundryDebtorsGroup) {
+    public List<TallyPartyDTO> fetchParties(String tallyUrl, String sundryDebtorsGroup) {
         String group = (sundryDebtorsGroup != null && !sundryDebtorsGroup.isBlank())
                 ? sundryDebtorsGroup : "Sundry Debtors";
         String xml = buildFetchPartiesXml(group);
         try {
-            String response = postXmlAndGetResponse(xml);
+            String response = postXmlAndGetResponse(tallyUrl, xml);
             return parseParties(response);
         } catch (Exception e) {
             log.warn("Failed to fetch Tally parties: {}", e.getMessage());
             return new ArrayList<>();
         }
+    }
+
+    private String effectiveUrl(String tallyUrl) {
+        return (tallyUrl != null && !tallyUrl.isBlank()) ? tallyUrl : DEFAULT_TALLY_URL;
     }
 
     private String buildFetchPartiesXml(String group) {
@@ -239,7 +236,7 @@ public class TallyGatewayService {
             """.formatted(escapeXml(group));
     }
 
-    private List<TallyStockItemDTO> parseStockItems(String xml) {
+    public List<TallyStockItemDTO> parseStockItems(String xml) {
         List<TallyStockItemDTO> items = new ArrayList<>();
         try {
             Document doc = parseXml(xml);

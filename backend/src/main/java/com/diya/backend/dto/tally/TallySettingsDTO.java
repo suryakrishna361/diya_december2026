@@ -16,4 +16,6 @@ public class TallySettingsDTO {
     private String upiLedgerName;
     private String neftLedgerName;
     private String sundryDebtorsGroup;
+    /** Production Tally server URL. Null/blank = use localhost:9000. */
+    private String tallyUrl;
 }

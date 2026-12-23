@@ -9,6 +9,7 @@ import {
   BarChart3,
   Settings,
   LogOut,
+  FileSpreadsheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Link2 } from "lucide-react";
@@ -23,6 +24,7 @@ const navigation = [
   { name: "My Business", href: "/business", icon: Store },
   { name: "Requests", href: "/connection-requests", icon: Link2 },
   { name: "Analytics", href: "/analytics", icon: BarChart3 },
+  { name: "GSTR-1", href: "/gstr1", icon: FileSpreadsheet },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 

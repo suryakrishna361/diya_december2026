@@ -1,0 +1,7 @@
+{
+  "api_url": "http://localhost:8081",
+  "bridge_token": "ac550d11-3ff5-4f1c-bfa7-d89fd4482572",
+  "tally_url": "http://localhost:9000",
+  "poll_interval": 10,
+  "version": "1.0.0"
+}

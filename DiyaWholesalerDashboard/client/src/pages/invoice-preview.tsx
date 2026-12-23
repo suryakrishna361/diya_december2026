@@ -33,6 +33,52 @@ function formatAmount(amount: number | null | undefined): string {
   return `₹${Number(amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+const INDIA_STATE_CODES: Record<string, string> = {
+  "andaman and nicobar islands": "35",
+  "andhra pradesh": "37",
+  "arunachal pradesh": "12",
+  "assam": "18",
+  "bihar": "10",
+  "chandigarh": "04",
+  "chhattisgarh": "22",
+  "dadra and nagar haveli": "26",
+  "daman and diu": "25",
+  "delhi": "07",
+  "goa": "30",
+  "gujarat": "24",
+  "haryana": "06",
+  "himachal pradesh": "02",
+  "jammu and kashmir": "01",
+  "jharkhand": "20",
+  "karnataka": "29",
+  "kerala": "32",
+  "ladakh": "38",
+  "lakshadweep": "31",
+  "madhya pradesh": "23",
+  "maharashtra": "27",
+  "manipur": "14",
+  "meghalaya": "17",
+  "mizoram": "15",
+  "nagaland": "13",
+  "odisha": "21",
+  "puducherry": "34",
+  "punjab": "03",
+  "rajasthan": "08",
+  "sikkim": "11",
+  "tamil nadu": "33",
+  "telangana": "36",
+  "tripura": "16",
+  "uttar pradesh": "09",
+  "uttarakhand": "05",
+  "west bengal": "19",
+};
+
+function formatStateWithCode(stateName: string | null | undefined): string {
+  if (!stateName) return "";
+  const code = INDIA_STATE_CODES[stateName.trim().toLowerCase()];
+  return code ? `${code} - ${stateName}` : stateName;
+}
+
 export default function InvoicePreviewPage() {
   const [match, params] = useRoute("/invoices/:invoiceId");
   const invoiceId = params?.invoiceId ?? "";
@@ -93,6 +139,7 @@ export default function InvoicePreviewPage() {
   }
 
   const items = invoice.items ?? [];
+  const interState = !!invoice.isInterState;
 
   return (
     <div className="invoice-print-root min-h-screen bg-gray-50 p-6">
@@ -179,7 +226,7 @@ export default function InvoicePreviewPage() {
                     <p className="text-sm text-gray-600">GSTIN: {invoice.wholesalerGstin}</p>
                   )}
                   {invoice.wholesalerAddress && (
-                    <p className="text-xs text-gray-500 max-w-[220px]">{invoice.wholesalerAddress}{invoice.wholesalerState ? `, ${invoice.wholesalerState}` : ""}</p>
+                    <p className="text-xs text-gray-500 max-w-[220px]">{invoice.wholesalerAddress}{invoice.wholesalerState ? `, ${formatStateWithCode(invoice.wholesalerState)}` : ""}</p>
                   )}
                 </div>
               </div>
@@ -193,11 +240,22 @@ export default function InvoicePreviewPage() {
                 <p className="text-sm text-gray-600">GSTIN: {invoice.retailerGstin}</p>
               )}
               {invoice.retailerAddress && (
-                <p className="text-xs text-gray-500">{invoice.retailerAddress}{invoice.retailerState ? `, ${invoice.retailerState}` : ""}</p>
+                <p className="text-xs text-gray-500">{invoice.retailerAddress}{invoice.retailerState ? `, ${formatStateWithCode(invoice.retailerState)}` : ""}</p>
               )}
               {invoice.retailerPhone && (
                 <p className="text-xs text-gray-500">Ph: {invoice.retailerPhone}</p>
               )}
+            </div>
+
+            {/* Place of supply + Reverse charge */}
+            <div className="border-b border-gray-200 px-6 py-3 flex flex-wrap gap-x-10 gap-y-1">
+              <p className="text-xs text-gray-600">
+                <span className="font-semibold">Place of Supply: </span>
+                {formatStateWithCode(invoice.retailerState || invoice.wholesalerState) || "—"}
+              </p>
+              <p className="text-xs text-gray-600">
+                <span className="font-semibold">Reverse Charge: </span>No
+              </p>
             </div>
 
             {/* Line items table */}
@@ -209,8 +267,14 @@ export default function InvoicePreviewPage() {
                     <TableHead className="text-center w-[10%]">Qty</TableHead>
                     <TableHead className="text-right w-[12%]">Rate</TableHead>
                     <TableHead className="text-right w-[13%]">Taxable</TableHead>
-                    <TableHead className="text-right w-[10%]">CGST</TableHead>
-                    <TableHead className="text-right w-[10%]">SGST</TableHead>
+                    {interState ? (
+                      <TableHead className="text-right w-[20%]">IGST</TableHead>
+                    ) : (
+                      <>
+                        <TableHead className="text-right w-[10%]">CGST</TableHead>
+                        <TableHead className="text-right w-[10%]">SGST</TableHead>
+                      </>
+                    )}
                     <TableHead className="text-right w-[15%]">Total</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -229,8 +293,14 @@ export default function InvoicePreviewPage() {
                         </TableCell>
                         <TableCell className="text-right">{formatAmount(row.rate)}</TableCell>
                         <TableCell className="text-right">{formatAmount(row.taxableValue)}</TableCell>
-                        <TableCell className="text-right">{formatAmount(row.cgst)}</TableCell>
-                        <TableCell className="text-right">{formatAmount(row.sgst)}</TableCell>
+                        {interState ? (
+                          <TableCell className="text-right">{formatAmount(row.igst)}</TableCell>
+                        ) : (
+                          <>
+                            <TableCell className="text-right">{formatAmount(row.cgst)}</TableCell>
+                            <TableCell className="text-right">{formatAmount(row.sgst)}</TableCell>
+                          </>
+                        )}
                         <TableCell className="text-right font-medium">{formatAmount(row.lineTotal)}</TableCell>
                       </TableRow>
                     ))
@@ -252,14 +322,23 @@ export default function InvoicePreviewPage() {
                   <span className="text-gray-600">Taxable Total</span>
                   <span className="font-medium">{formatAmount(invoice.totalTaxable)}</span>
                 </div>
-                <div className="flex justify-between w-full text-sm">
-                  <span className="text-gray-600">CGST</span>
-                  <span className="font-medium">{formatAmount(invoice.totalCgst)}</span>
-                </div>
-                <div className="flex justify-between w-full text-sm">
-                  <span className="text-gray-600">SGST</span>
-                  <span className="font-medium">{formatAmount(invoice.totalSgst)}</span>
-                </div>
+                {interState ? (
+                  <div className="flex justify-between w-full text-sm">
+                    <span className="text-gray-600">IGST</span>
+                    <span className="font-medium">{formatAmount(invoice.totalIgst)}</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex justify-between w-full text-sm">
+                      <span className="text-gray-600">CGST</span>
+                      <span className="font-medium">{formatAmount(invoice.totalCgst)}</span>
+                    </div>
+                    <div className="flex justify-between w-full text-sm">
+                      <span className="text-gray-600">SGST</span>
+                      <span className="font-medium">{formatAmount(invoice.totalSgst)}</span>
+                    </div>
+                  </>
+                )}
                 <div className="flex justify-between w-full text-base font-bold pt-2 border-t border-gray-200 mt-1">
                   <span>Grand Total</span>
                   <span>{formatAmount(invoice.grandTotal)}</span>

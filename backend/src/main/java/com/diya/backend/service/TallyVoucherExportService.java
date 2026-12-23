@@ -33,6 +33,7 @@ public class TallyVoucherExportService {
     private final InvoiceRepository invoiceRepository;
     private final TallyLedgerService tallyLedgerService;
     private final TallyGatewayService tallyGatewayService;
+    private final TallySettingsService tallySettingsService;
 
     /**
      * Export invoice to Tally. Ensures party, sales, and tax ledgers exist, then
@@ -49,12 +50,14 @@ public class TallyVoucherExportService {
         }
 
         String retailerName = getRetailerDisplayName(invoice.getRetailer());
+        String tallyUrl = tallySettingsService.getTallyUrlByWholesalerId(
+                invoice.getOrder().getWholesaler().getId());
 
-        tallyLedgerService.ensurePartyLedger(retailerName);
-        tallyLedgerService.ensureSalesLedger();
-        tallyLedgerService.ensureTaxLedgers();
+        tallyLedgerService.ensurePartyLedger(tallyUrl, retailerName);
+        tallyLedgerService.ensureSalesLedger(tallyUrl);
+        tallyLedgerService.ensureTaxLedgers(tallyUrl);
 
-        sendVoucherXml(invoice);
+        sendVoucherXml(tallyUrl, invoice);
 
         invoice.setTallyExported(true);
         invoiceRepository.save(invoice);
@@ -76,7 +79,7 @@ public class TallyVoucherExportService {
     /**
      * Build and post Sales Voucher XML to Tally. Uses stored invoice values only.
      */
-    private void sendVoucherXml(Invoice invoice) {
+    private void sendVoucherXml(String tallyUrl, Invoice invoice) {
         String invoiceNumber = invoice.getInvoiceNumber();
         String date = invoice.getInvoiceDate().toLocalDate().format(TALLY_DATE);
         String retailerName = getRetailerDisplayName(invoice.getRetailer());
@@ -216,7 +219,7 @@ public class TallyVoucherExportService {
                 creditTotal.toPlainString(),
                 xml);
 
-        String response = tallyGatewayService.postXmlAndGetResponse(xml);
+        String response = tallyGatewayService.postXmlAndGetResponse(tallyUrl, xml);
         log.info("""
                 ===== RAW TALLY RESPONSE START =====
                 {}
