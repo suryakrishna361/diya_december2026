@@ -34,7 +34,7 @@ This is the fastest way to run the full stack on any Windows machine. You only n
 
 If you have Git installed:
 ```bash
-git clone https://github.com/YOUR_USERNAME/DIYA-fullsystem.git
+git clone https://github.com/suryakrishna361/diya_december2026.git
 cd DIYA-fullsystem
 ```
 
