@@ -80,3 +80,8 @@ build/
 !backend/src/main/resources/application.properties
 !backend/src/main/resources/application-prod.properties
 !backend/src/main/resources/**
+
+# ---- Tally bridge ----
+# diya_bridge.json has a real bridge token — never commit it
+tally-bridge/diya_bridge.json
+tally-bridge/diya_bridge.log

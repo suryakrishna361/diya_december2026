@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: diya_db
+      POSTGRES_USER: diya_user
+      POSTGRES_PASSWORD: diya123
+    volumes:
+      - diya_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U diya_user -d diya_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  backend:
+    build: ./backend
+    ports:
+      - "8081:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/diya_db
+      SPRING_DATASOURCE_USERNAME: diya_user
+      SPRING_DATASOURCE_PASSWORD: diya123
+      PORT: 8080
+      APP_BASE_URL: http://localhost:8081
+      BRIDGE_EXE_PATH: /app/tally-bridge/DIYATallyBridge.exe
+    volumes:
+      - ./tally-bridge/dist/DIYATallyBridge.exe:/app/tally-bridge/DIYATallyBridge.exe:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: ./DiyaWholesalerDashboard
+      args:
+        VITE_API_BASE_URL: http://localhost:8081/api
+    ports:
+      - "5000:80"
+    depends_on:
+      - backend
+
+volumes:
+  diya_postgres_data:

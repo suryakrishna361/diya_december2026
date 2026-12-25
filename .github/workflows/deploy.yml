@@ -60,7 +60,18 @@ jobs:
           target: "/home/sumanthkumardara133/site/public"
           strip_components: 2
 
-      # 4. Refresh Services on GCP
+      # 4. Transfer Tally Bridge exe to GCP so the backend can serve it in the download zip
+      - name: Transfer Tally Bridge exe
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.GCP_IP_ADDRESS }}
+          username: sumanthkumardara133
+          key: ${{ secrets.GCP_SSH_PRIVATE_KEY }}
+          source: "tally-bridge/dist/DIYATallyBridge.exe"
+          target: "/home/sumanthkumardara133/site/tally-bridge/"
+          strip_components: 2
+
+      # 5. Refresh Services on GCP
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -68,6 +79,7 @@ jobs:
           username: sumanthkumardara133
           key: ${{ secrets.GCP_SSH_PRIVATE_KEY }}
           script: |
+            mkdir -p ~/site/tally-bridge
             cd ~/site
             # This pulls the new :latest image we just pushed
             docker compose pull backend
