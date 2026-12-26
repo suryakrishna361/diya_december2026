@@ -6,10 +6,10 @@ echo         DIYA Application Launcher
 echo ============================================
 echo.
 
-REM Check if Docker is installed and running
+REM Check if docker command exists
 docker --version >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Docker Desktop is not installed.
+    echo ERROR: Docker is not installed.
     echo.
     echo Please do the following steps:
     echo   1. Go to: https://www.docker.com/products/docker-desktop
@@ -21,21 +21,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-docker info >nul 2>&1
-if errorlevel 1 (
-    echo ERROR: Docker Desktop is installed but not running.
-    echo.
-    echo Please open Docker Desktop from the Start menu,
-    echo wait for it to fully start (whale icon in taskbar),
-    echo then run this file again.
-    echo.
-    pause
-    exit /b 1
-)
-
-echo Docker is ready!
+echo Docker found. Starting DIYA...
 echo.
-echo Starting DIYA Application...
 echo (First time setup takes 5-10 minutes to download everything)
 echo (After that, it starts in under 1 minute)
 echo.
