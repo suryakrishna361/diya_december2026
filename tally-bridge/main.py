@@ -42,6 +42,22 @@ FETCH_STOCK_XML = """<ENVELOPE>
   </BODY>
 </ENVELOPE>"""
 
+LIST_COMPANIES_XML = """<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>EXPORT</TALLYREQUEST>
+    <TYPE>COLLECTION</TYPE>
+    <ID>List of Companies</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+      </STATICVARIABLES>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+
 # Shared status updated by the poll thread, read by the tray icon
 _status = {"ok": True, "text": "Starting..."}
 
@@ -123,6 +139,18 @@ def fetch_tally_stock_xml(tally_url):
     return resp.text
 
 
+def fetch_tally_ping_xml(tally_url):
+    """Ping Tally by requesting list of companies."""
+    resp = requests.post(
+        tally_url,
+        data=LIST_COMPANIES_XML.encode("utf-8"),
+        headers={"Content-Type": "text/xml"},
+        timeout=5,
+    )
+    resp.raise_for_status()
+    return resp.text
+
+
 def poll_once(config, log):
     global _status
     api_url = config["api_url"].rstrip("/")
@@ -158,7 +186,19 @@ def poll_once(config, log):
     requests.put(f"{api_url}/api/bridge/jobs/{job_id}/start", headers=hdrs, timeout=10)
 
     try:
-        if job_type in ("TALLY_PREVIEW", "TALLY_IMPORT"):
+        if job_type == "TALLY_PING":
+            log.info(f"Pinging Tally at {tally_url}…")
+            xml_data = fetch_tally_ping_xml(tally_url)
+            log.info(f"Tally ping successful. Sending response to DIYA…")
+            requests.put(
+                f"{api_url}/api/bridge/jobs/{job_id}/complete",
+                headers=hdrs,
+                json={"xmlData": xml_data},
+                timeout=10,
+            ).raise_for_status()
+            _status = {"ok": True, "text": "Connected — Tally is running"}
+            log.info(f"Ping job {job_id} completed.")
+        elif job_type in ("TALLY_PREVIEW", "TALLY_IMPORT"):
             log.info(f"Fetching stock from Tally at {tally_url}…")
             xml_data = fetch_tally_stock_xml(tally_url)
             log.info(f"Tally responded ({len(xml_data)} chars). Sending to DIYA…")

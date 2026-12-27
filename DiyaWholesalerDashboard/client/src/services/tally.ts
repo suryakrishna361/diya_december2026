@@ -3,6 +3,7 @@ import api from "@/lib/axios";
 export interface TallyPingResponse {
   connected: boolean;
   companyName?: string;
+  errorMessage?: string;
 }
 
 export interface TallySettingsDTO {
@@ -37,6 +38,36 @@ export interface TallyPartyDTO {
 export async function tallyPing(): Promise<TallyPingResponse> {
   const res = await api.get<TallyPingResponse>("/tally/ping");
   return res.data;
+}
+
+/**
+ * Ping Tally via the bridge (production-safe method).
+ * Creates a TALLY_PING job, waits for bridge to execute it.
+ */
+export async function tallyPingViaBridge(): Promise<TallyPingResponse> {
+  try {
+    const job = await createTallyJob("TALLY_PING");
+    const completed = await pollJob(job.id, 30000); // 30 second timeout
+
+    if (completed.status === "COMPLETED" && completed.resultData) {
+      return completed.resultData as TallyPingResponse;
+    } else if (completed.status === "EXPIRED") {
+      return {
+        connected: false,
+        errorMessage: "Bridge did not respond. Make sure DIYATallyBridge.exe is running."
+      };
+    } else {
+      return {
+        connected: false,
+        errorMessage: completed.errorMessage || "Could not reach Tally. Make sure Tally is open."
+      };
+    }
+  } catch (e: any) {
+    return {
+      connected: false,
+      errorMessage: e?.message || "Connection check failed. Is the bridge running?"
+    };
+  }
 }
 
 export async function getTallySettings(): Promise<TallySettingsDTO> {

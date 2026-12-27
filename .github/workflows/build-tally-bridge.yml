@@ -1,0 +1,73 @@
+name: Build Tally Bridge
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'tally-bridge/**'
+      - '.github/workflows/build-tally-bridge.yml'
+
+jobs:
+  build-bridge:
+    runs-on: windows-latest  # Must be Windows to build .exe
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Needed to get version from git
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          cd tally-bridge
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build .exe
+        run: |
+          cd tally-bridge
+          pyinstaller --onefile --noconsole --name DIYATallyBridge main.py
+
+      - name: Get Version from Python File
+        id: get_version
+        shell: bash
+        run: |
+          VERSION=$(grep -oP 'VERSION = "\K[^"]+' tally-bridge/main.py)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Building version: $VERSION"
+
+      - name: Create Release
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: bridge-v${{ steps.get_version.outputs.version }}-${{ github.run_number }}
+          name: Tally Bridge v${{ steps.get_version.outputs.version }} (Build ${{ github.run_number }})
+          body: |
+            🚀 **Tally Bridge - Auto-generated Release**
+
+            **Version:** ${{ steps.get_version.outputs.version }}
+            **Build:** ${{ github.run_number }}
+            **Commit:** ${{ github.sha }}
+
+            Changes in this build:
+            ${{ github.event.head_commit.message }}
+
+            **For Wholesalers:**
+            1. Download DIYATallyBridge.exe below
+            2. Close old bridge (right-click tray icon → Exit)
+            3. Replace old .exe with this one
+            4. Double-click to start
+
+            **For Backend:**
+            This release is automatically served in bridge setup downloads.
+          files: |
+            tally-bridge/dist/DIYATallyBridge.exe
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

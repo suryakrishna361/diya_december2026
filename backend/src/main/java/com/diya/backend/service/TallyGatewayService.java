@@ -236,6 +236,23 @@ public class TallyGatewayService {
             """.formatted(escapeXml(group));
     }
 
+    /**
+     * Parse Tally ping response XML and return TallyPingResponse.
+     * Used by bridge-based ping (TALLY_PING job type).
+     */
+    public TallyPingResponse parsePingResponse(String xml) {
+        try {
+            Optional<String> companyName = parseFirstCompanyName(xml);
+            return TallyPingResponse.builder()
+                    .connected(true)
+                    .companyName(companyName.orElse(null))
+                    .build();
+        } catch (Exception e) {
+            log.warn("Failed to parse Tally ping response: {}", e.getMessage());
+            return TallyPingResponse.builder().connected(false).build();
+        }
+    }
+
     public List<TallyStockItemDTO> parseStockItems(String xml) {
         List<TallyStockItemDTO> items = new ArrayList<>();
         try {

@@ -93,12 +93,16 @@ public class TallyJobService {
         }
         try {
             Wholesaler wholesaler = job.getWholesaler();
-            List<TallyStockItemDTO> items = tallyGatewayService.parseStockItems(xmlData);
 
             Object result;
-            if ("TALLY_PREVIEW".equals(job.getJobType())) {
+            if ("TALLY_PING".equals(job.getJobType())) {
+                // For ping, xmlData contains the LIST_COMPANIES response
+                result = tallyGatewayService.parsePingResponse(xmlData);
+            } else if ("TALLY_PREVIEW".equals(job.getJobType())) {
+                List<TallyStockItemDTO> items = tallyGatewayService.parseStockItems(xmlData);
                 result = tallyImportService.previewFromItems(wholesaler, items);
             } else if ("TALLY_IMPORT".equals(job.getJobType())) {
+                List<TallyStockItemDTO> items = tallyGatewayService.parseStockItems(xmlData);
                 result = tallyImportService.importFromItems(wholesaler, items);
             } else {
                 throw new IllegalArgumentException("Unknown job type: " + job.getJobType());

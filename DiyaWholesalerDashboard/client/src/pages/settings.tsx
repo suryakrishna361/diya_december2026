@@ -37,7 +37,7 @@ import {
 import { WHOLESALER_BUSINESS_TYPES } from "@/lib/businessTypes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import avatarImage from "@assets/generated_images/professional_business_avatar_for_a_wholesaler.png";
-import { tallyPing, getTallySettings, saveTallySettings, downloadBridgeSetup, type TallySettingsDTO } from "@/services/tally";
+import { tallyPing, tallyPingViaBridge, getTallySettings, saveTallySettings, downloadBridgeSetup, type TallySettingsDTO } from "@/services/tally";
 import { useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { mergeAuthProfile } from "@/lib/accountProfile";
@@ -323,7 +323,8 @@ export default function SettingsPage() {
     setTallyChecking(true);
     setTallyResult(null);
     try {
-      const res = await tallyPing();
+      // Use bridge-based ping (works in production, goes through DIYATallyBridge.exe)
+      const res = await tallyPingViaBridge();
       setTallyResult(res);
     } catch {
       setTallyResult({ connected: false });
@@ -773,7 +774,9 @@ export default function SettingsPage() {
                           <XCircle className="h-5 w-5 shrink-0 mt-0.5" />
                           <div>
                             <p className="text-sm font-medium">Tally not detected</p>
-                            <p className="text-sm mt-0.5 text-red-700">Open Tally on this computer and enable the HTTP Server (port 9000), then try again.</p>
+                            <p className="text-sm mt-0.5 text-red-700">
+                              {tallyResult.errorMessage || "Open Tally on this computer and enable the HTTP Server (port 9000), then try again."}
+                            </p>
                           </div>
                         </>
                       )}

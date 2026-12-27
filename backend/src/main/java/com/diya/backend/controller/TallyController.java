@@ -43,6 +43,7 @@ public class TallyController {
     private final TallySettingsService tallySettingsService;
     private final TallyImportService tallyImportService;
     private final TallyJobService tallyJobService;
+    private final TallyBridgeDownloadService tallyBridgeDownloadService;
     private final ObjectMapper objectMapper;
 
     @Value("${bridge.exe.path:}")
@@ -123,6 +124,15 @@ public class TallyController {
         return ResponseEntity.ok(tallySettingsService.getBridgeSetup(auth.getName()));
     }
 
+    @GetMapping("/bridge/version")
+    public ResponseEntity<Map<String, String>> getBridgeVersion() {
+        String latestVersion = tallyBridgeDownloadService.getLatestVersion();
+        return ResponseEntity.ok(Map.of(
+            "latest_version", latestVersion != null ? latestVersion : "1.0.0",
+            "source", latestVersion != null ? "github" : "default"
+        ));
+    }
+
     /**
      * Returns a zip containing diya_bridge.json (pre-filled with this wholesaler's token)
      * and DIYATallyBridge.exe (if bridge.exe.path is configured on the server).
@@ -143,16 +153,27 @@ public class TallyController {
             zos.write(configBytes);
             zos.closeEntry();
 
-            // 2. DIYATallyBridge.exe — static binary, included if the server has it
+            // 2. DIYATallyBridge.exe — downloaded from GitHub (if enabled) OR local file
             boolean exeIncluded = false;
-            if (bridgeExePath != null && !bridgeExePath.isBlank()) {
+            byte[] exeBytes = null;
+
+            // Priority 1: Try GitHub first (always gets latest when enabled!)
+            exeBytes = tallyBridgeDownloadService.downloadLatestBridgeExe();
+
+            // Priority 2: Fallback to local file (for development or if GitHub disabled/failed)
+            if (exeBytes == null && bridgeExePath != null && !bridgeExePath.isBlank()) {
                 Path exe = Paths.get(bridgeExePath);
                 if (Files.exists(exe)) {
-                    zos.putNextEntry(new ZipEntry("DIYATallyBridge.exe"));
-                    zos.write(Files.readAllBytes(exe));
-                    zos.closeEntry();
-                    exeIncluded = true;
+                    exeBytes = Files.readAllBytes(exe);
                 }
+            }
+
+            // Include .exe if we got it from either source
+            if (exeBytes != null && exeBytes.length > 0) {
+                zos.putNextEntry(new ZipEntry("DIYATallyBridge.exe"));
+                zos.write(exeBytes);
+                zos.closeEntry();
+                exeIncluded = true;
             }
 
             // 3. README.txt — always included
