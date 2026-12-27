@@ -7,6 +7,9 @@ on:
       - 'tally-bridge/**'
       - '.github/workflows/build-tally-bridge.yml'
 
+permissions:
+  contents: write  # Required to create releases
+
 jobs:
   build-bridge:
     runs-on: windows-latest  # Must be Windows to build .exe
