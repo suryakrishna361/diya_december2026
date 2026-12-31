@@ -166,3 +166,74 @@ export async function editOrder(
   const res = await api.post(`/wholesaler/orders/${orderId}/edit`, payload);
   return res.data;
 }
+
+/**
+ * Recently ordered items for a retailer
+ * Backend: GET /api/wholesaler/orders/retailer/{retailerId}/recently-ordered
+ */
+export interface RecentlyOrderedItem {
+  productId: string;
+  productName: string;
+  productSku?: string;
+  categoryName?: string;
+  subcategoryName?: string;
+  unitPrice: number;
+  unit?: string;
+  stock?: number;
+  reservedStock?: number;
+  lastOrderedQuantity: number;
+  lastOrderedDate?: string;
+  totalOrderCount: number;
+}
+
+export async function fetchRecentlyOrderedItems(
+  retailerId: string,
+  limit?: number
+): Promise<RecentlyOrderedItem[]> {
+  const res = await api.get(`/wholesaler/orders/retailer/${retailerId}/recently-ordered`, {
+    params: limit ? { limit } : undefined,
+  });
+  return res.data || [];
+}
+
+/**
+ * Order templates
+ */
+export interface OrderTemplate {
+  id?: string;
+  name: string;
+  description?: string;
+  type: "AUTO_DETECTED" | "MANUAL";
+  items: Array<{
+    productId: string;
+    productName: string;
+    productSku?: string;
+    quantity: number;
+    categoryName?: string;
+    subcategoryName?: string;
+  }>;
+  usageCount?: number;
+  lastUsed?: string;
+  createdAt?: string;
+}
+
+export async function fetchOrderTemplates(retailerId: string): Promise<OrderTemplate[]> {
+  const res = await api.get(`/wholesaler/orders/retailer/${retailerId}/templates`);
+  return res.data || [];
+}
+
+export async function saveOrderTemplate(
+  retailerId: string,
+  template: { name: string; description?: string; items: Array<{ productId: string; quantity: number }> }
+): Promise<OrderTemplate> {
+  const res = await api.post(`/wholesaler/orders/retailer/${retailerId}/templates`, template);
+  return res.data;
+}
+
+export async function deleteOrderTemplate(templateId: string): Promise<void> {
+  await api.delete(`/wholesaler/orders/templates/${templateId}`);
+}
+
+export async function recordTemplateUsage(templateId: string): Promise<void> {
+  await api.post(`/wholesaler/orders/templates/${templateId}/use`);
+}

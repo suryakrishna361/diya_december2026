@@ -48,6 +48,7 @@ public class OrderService {
     private final com.diya.backend.repository.InvoiceRepository invoiceRepository;
     private final PaymentService paymentService;
     private final KhatabookService khatabookService;
+    private final com.diya.backend.repository.OrderTemplateRepository orderTemplateRepository;
 
     // ==========================================================
     // RETAILER: Checkout from Cart -> Create Order
@@ -1610,5 +1611,437 @@ public class OrderService {
             }
         }
         return paid;
+    }
+
+    // ==========================================================
+    // WHOLESALER: Get recently ordered items for a retailer
+    // ==========================================================
+    @Transactional(readOnly = true)
+    public List<com.diya.backend.dto.order.RecentlyOrderedItemDTO> getRecentlyOrderedItems(
+            String identifier, UUID retailerId, Integer limit) {
+        // 1) Resolve wholesaler
+        Wholesaler wholesaler = identifier.contains("@")
+                ? wholesalerRepository.findByUserEmail(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                : wholesalerRepository.findByUserPhone(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+        // 2) Resolve retailer
+        Retailer retailer = retailerRepository.findById(retailerId)
+                .orElseThrow(() -> new RuntimeException("Retailer not found"));
+
+        // 3) Fetch recent orders for this wholesaler-retailer pair
+        List<Order> orders = orderRepository.findByWholesaler(wholesaler).stream()
+                .filter(o -> o.getRetailer() != null && o.getRetailer().getId().equals(retailerId))
+                .filter(o -> o.getStatus() == Order.Status.ACCEPTED ||
+                           o.getStatus() == Order.Status.PACKING ||
+                           o.getStatus() == Order.Status.DISPATCHED ||
+                           o.getStatus() == Order.Status.DELIVERED ||
+                           o.getStatus() == Order.Status.COMPLETED)
+                .sorted((a, b) -> {
+                    LocalDateTime aTime = a.getAcceptedAt() != null ? a.getAcceptedAt() : a.getPlacedAt();
+                    LocalDateTime bTime = b.getAcceptedAt() != null ? b.getAcceptedAt() : b.getPlacedAt();
+                    if (aTime == null && bTime == null) return 0;
+                    if (aTime == null) return 1;
+                    if (bTime == null) return -1;
+                    return bTime.compareTo(aTime); // Most recent first
+                })
+                .limit(10) // Look at last 10 orders
+                .toList();
+
+        // 4) Build product frequency map
+        Map<UUID, ProductFrequency> productFrequencyMap = new HashMap<>();
+
+        for (Order order : orders) {
+            if (order.getOrderItems() == null) continue;
+            LocalDateTime orderDate = order.getAcceptedAt() != null ? order.getAcceptedAt() : order.getPlacedAt();
+
+            for (OrderItem item : order.getOrderItems()) {
+                if (item.getProduct() == null) continue;
+                UUID productId = item.getProduct().getId();
+
+                ProductFrequency freq = productFrequencyMap.getOrDefault(productId, new ProductFrequency());
+                freq.orderCount++;
+                freq.lastOrderedDate = orderDate;
+                freq.lastOrderedQuantity = item.getQty() != null ? item.getQty() : 0;
+                productFrequencyMap.put(productId, freq);
+            }
+        }
+
+        // 5) Sort by order count (most frequently ordered first) and limit
+        List<UUID> topProductIds = productFrequencyMap.entrySet().stream()
+                .sorted((a, b) -> Integer.compare(b.getValue().orderCount, a.getValue().orderCount))
+                .limit(limit != null && limit > 0 ? limit : 10)
+                .map(Map.Entry::getKey)
+                .toList();
+
+        // 6) Build DTOs with current product information
+        List<com.diya.backend.dto.order.RecentlyOrderedItemDTO> result = new ArrayList<>();
+        for (UUID productId : topProductIds) {
+            Product product = productRepository.findById(productId).orElse(null);
+            if (product == null) continue;
+
+            ProductFrequency freq = productFrequencyMap.get(productId);
+
+            com.diya.backend.dto.order.RecentlyOrderedItemDTO dto = com.diya.backend.dto.order.RecentlyOrderedItemDTO.builder()
+                    .productId(product.getId())
+                    .productName(product.getName())
+                    .productSku(product.getSku())
+                    .categoryName(product.getCategory() != null ? product.getCategory().getName() : null)
+                    .subcategoryName(product.getSubcategory() != null ? product.getSubcategory().getName() : null)
+                    .unitPrice(product.getPrice())
+                    .unit(product.getUnit())
+                    .stock(product.getStock())
+                    .reservedStock(product.getReservedStock())
+                    .lastOrderedQuantity(freq.lastOrderedQuantity)
+                    .lastOrderedDate(freq.lastOrderedDate != null ? freq.lastOrderedDate.toString() : null)
+                    .totalOrderCount(freq.orderCount)
+                    .build();
+
+            result.add(dto);
+        }
+
+        return result;
+    }
+
+    // Helper class for tracking product frequency
+    private static class ProductFrequency {
+        int orderCount = 0;
+        LocalDateTime lastOrderedDate;
+        int lastOrderedQuantity = 0;
+    }
+
+    // ==========================================================
+    // ORDER TEMPLATES: Auto-detection + Manual save/load
+    // ==========================================================
+
+    /**
+     * Get order templates for a retailer (both auto-detected and manual)
+     */
+    @Transactional(readOnly = true)
+    public List<com.diya.backend.dto.order.OrderTemplateDTO> getOrderTemplates(
+            String identifier, UUID retailerId) {
+
+        Wholesaler wholesaler = identifier.contains("@")
+                ? wholesalerRepository.findByUserEmail(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                : wholesalerRepository.findByUserPhone(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+        Retailer retailer = retailerRepository.findById(retailerId)
+                .orElseThrow(() -> new RuntimeException("Retailer not found"));
+
+        List<com.diya.backend.dto.order.OrderTemplateDTO> templates = new ArrayList<>();
+
+        // 1. Add manual templates first
+        List<com.diya.backend.entity.OrderTemplate> manualTemplates =
+                orderTemplateRepository.findByWholesalerAndRetailerOrderByLastUsedDescCreatedAtDesc(
+                        wholesaler, retailer);
+
+        for (com.diya.backend.entity.OrderTemplate template : manualTemplates) {
+            templates.add(convertTemplateEntityToDTO(template));
+        }
+
+        // 2. Auto-detect patterns (if retailer has enough order history)
+        List<com.diya.backend.dto.order.OrderTemplateDTO> autoTemplates =
+                detectOrderPatterns(wholesaler, retailer);
+        templates.addAll(autoTemplates);
+
+        return templates;
+    }
+
+    /**
+     * Auto-detect order patterns and generate template suggestions
+     */
+    private List<com.diya.backend.dto.order.OrderTemplateDTO> detectOrderPatterns(
+            Wholesaler wholesaler, Retailer retailer) {
+
+        List<com.diya.backend.dto.order.OrderTemplateDTO> patterns = new ArrayList<>();
+
+        // Get recent orders
+        List<Order> orders = orderRepository.findByWholesaler(wholesaler).stream()
+                .filter(o -> o.getRetailer() != null && o.getRetailer().getId().equals(retailer.getId()))
+                .filter(o -> o.getStatus() == Order.Status.ACCEPTED ||
+                           o.getStatus() == Order.Status.PACKING ||
+                           o.getStatus() == Order.Status.DISPATCHED ||
+                           o.getStatus() == Order.Status.DELIVERED ||
+                           o.getStatus() == Order.Status.COMPLETED)
+                .sorted((a, b) -> {
+                    LocalDateTime aTime = a.getAcceptedAt() != null ? a.getAcceptedAt() : a.getPlacedAt();
+                    LocalDateTime bTime = b.getAcceptedAt() != null ? b.getAcceptedAt() : b.getPlacedAt();
+                    if (aTime == null && bTime == null) return 0;
+                    if (aTime == null) return 1;
+                    if (bTime == null) return -1;
+                    return bTime.compareTo(aTime);
+                })
+                .limit(20)
+                .toList();
+
+        if (orders.size() < 3) {
+            return patterns; // Need at least 3 orders to detect patterns
+        }
+
+        // Pattern 1: Frequently ordered together (products that appear in 50%+ of orders)
+        Map<UUID, ProductCoOccurrence> coOccurrences = new HashMap<>();
+
+        for (Order order : orders) {
+            if (order.getOrderItems() == null) continue;
+
+            for (OrderItem item : order.getOrderItems()) {
+                if (item.getProduct() == null) continue;
+                UUID productId = item.getProduct().getId();
+
+                ProductCoOccurrence occ = coOccurrences.getOrDefault(productId, new ProductCoOccurrence());
+                occ.orderCount++;
+                occ.totalQuantity += (item.getQty() != null ? item.getQty() : 0);
+                occ.product = item.getProduct();
+                coOccurrences.put(productId, occ);
+            }
+        }
+
+        // Filter products that appear in at least 50% of orders
+        int threshold = (int) Math.ceil(orders.size() * 0.5);
+        List<UUID> frequentProducts = coOccurrences.entrySet().stream()
+                .filter(e -> e.getValue().orderCount >= threshold)
+                .sorted((a, b) -> Integer.compare(b.getValue().orderCount, a.getValue().orderCount))
+                .map(Map.Entry::getKey)
+                .limit(10)
+                .toList();
+
+        if (frequentProducts.size() >= 2) {
+            List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> items = new ArrayList<>();
+
+            for (UUID productId : frequentProducts) {
+                ProductCoOccurrence occ = coOccurrences.get(productId);
+                Product p = occ.product;
+                int avgQty = occ.totalQuantity / occ.orderCount;
+
+                items.add(com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem.builder()
+                        .productId(p.getId())
+                        .productName(p.getName())
+                        .productSku(p.getSku())
+                        .quantity(avgQty)
+                        .categoryName(p.getCategory() != null ? p.getCategory().getName() : null)
+                        .subcategoryName(p.getSubcategory() != null ? p.getSubcategory().getName() : null)
+                        .build());
+            }
+
+            patterns.add(com.diya.backend.dto.order.OrderTemplateDTO.builder()
+                    .name("Frequent Restock")
+                    .description(String.format("Products ordered together in %d of last %d orders",
+                            threshold, orders.size()))
+                    .type(com.diya.backend.dto.order.OrderTemplateDTO.TemplateType.AUTO_DETECTED)
+                    .items(items)
+                    .usageCount(0)
+                    .build());
+        }
+
+        // Pattern 2: Last order (most recent complete order)
+        if (!orders.isEmpty() && orders.get(0).getOrderItems() != null) {
+            List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> lastOrderItems = new ArrayList<>();
+
+            for (OrderItem item : orders.get(0).getOrderItems()) {
+                if (item.getProduct() == null) continue;
+                Product p = item.getProduct();
+
+                lastOrderItems.add(com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem.builder()
+                        .productId(p.getId())
+                        .productName(p.getName())
+                        .productSku(p.getSku())
+                        .quantity(item.getQty())
+                        .categoryName(p.getCategory() != null ? p.getCategory().getName() : null)
+                        .subcategoryName(p.getSubcategory() != null ? p.getSubcategory().getName() : null)
+                        .build());
+            }
+
+            if (!lastOrderItems.isEmpty()) {
+                LocalDateTime lastOrderDate = orders.get(0).getAcceptedAt() != null
+                        ? orders.get(0).getAcceptedAt()
+                        : orders.get(0).getPlacedAt();
+
+                patterns.add(com.diya.backend.dto.order.OrderTemplateDTO.builder()
+                        .name("Repeat Last Order")
+                        .description("Order from " + (lastOrderDate != null ? lastOrderDate.toLocalDate() : "recent"))
+                        .type(com.diya.backend.dto.order.OrderTemplateDTO.TemplateType.AUTO_DETECTED)
+                        .items(lastOrderItems)
+                        .usageCount(0)
+                        .build());
+            }
+        }
+
+        return patterns;
+    }
+
+    /**
+     * Save a new manual template
+     */
+    @Transactional
+    public com.diya.backend.dto.order.OrderTemplateDTO saveOrderTemplate(
+            String identifier,
+            UUID retailerId,
+            String name,
+            String description,
+            List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> items) {
+
+        Wholesaler wholesaler = identifier.contains("@")
+                ? wholesalerRepository.findByUserEmail(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                : wholesalerRepository.findByUserPhone(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+        Retailer retailer = retailerRepository.findById(retailerId)
+                .orElseThrow(() -> new RuntimeException("Retailer not found"));
+
+        if (name == null || name.trim().isEmpty()) {
+            throw new RuntimeException("Template name is required");
+        }
+        if (items == null || items.isEmpty()) {
+            throw new RuntimeException("Template must have at least one product");
+        }
+
+        // Convert items to JSON
+        String itemsJson = convertTemplateItemsToJson(items);
+
+        com.diya.backend.entity.OrderTemplate template = com.diya.backend.entity.OrderTemplate.builder()
+                .wholesaler(wholesaler)
+                .retailer(retailer)
+                .name(name.trim())
+                .description(description != null ? description.trim() : null)
+                .itemsJson(itemsJson)
+                .build();
+
+        com.diya.backend.entity.OrderTemplate saved = orderTemplateRepository.save(template);
+
+        return convertTemplateEntityToDTO(saved);
+    }
+
+    /**
+     * Delete a manual template
+     */
+    @Transactional
+    public void deleteOrderTemplate(String identifier, UUID templateId) {
+        Wholesaler wholesaler = identifier.contains("@")
+                ? wholesalerRepository.findByUserEmail(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                : wholesalerRepository.findByUserPhone(identifier)
+                        .orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+        com.diya.backend.entity.OrderTemplate template = orderTemplateRepository.findById(templateId)
+                .orElseThrow(() -> new RuntimeException("Template not found"));
+
+        if (!template.getWholesaler().getId().equals(wholesaler.getId())) {
+            throw new RuntimeException("Access denied");
+        }
+
+        orderTemplateRepository.delete(template);
+    }
+
+    /**
+     * Record template usage (increment usage count)
+     */
+    @Transactional
+    public void recordTemplateUsage(UUID templateId) {
+        orderTemplateRepository.findById(templateId).ifPresent(template -> {
+            template.setUsageCount((template.getUsageCount() != null ? template.getUsageCount() : 0) + 1);
+            template.setLastUsed(LocalDateTime.now());
+            orderTemplateRepository.save(template);
+        });
+    }
+
+    // Helper methods
+    private com.diya.backend.dto.order.OrderTemplateDTO convertTemplateEntityToDTO(
+            com.diya.backend.entity.OrderTemplate entity) {
+
+        List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> items =
+                parseTemplateItemsFromJson(entity.getItemsJson());
+
+        return com.diya.backend.dto.order.OrderTemplateDTO.builder()
+                .id(entity.getId())
+                .name(entity.getName())
+                .description(entity.getDescription())
+                .type(com.diya.backend.dto.order.OrderTemplateDTO.TemplateType.MANUAL)
+                .items(items)
+                .usageCount(entity.getUsageCount())
+                .lastUsed(entity.getLastUsed())
+                .createdAt(entity.getCreatedAt())
+                .build();
+    }
+
+    private String convertTemplateItemsToJson(
+            List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> items) {
+        // Simple JSON array serialization
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < items.size(); i++) {
+            com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem item = items.get(i);
+            if (i > 0) json.append(",");
+            json.append("{");
+            json.append("\"productId\":\"").append(item.getProductId()).append("\",");
+            json.append("\"quantity\":").append(item.getQuantity());
+            json.append("}");
+        }
+        json.append("]");
+        return json.toString();
+    }
+
+    private List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> parseTemplateItemsFromJson(
+            String json) {
+        List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> items = new ArrayList<>();
+
+        // Simple JSON parsing (can use Jackson ObjectMapper in production)
+        try {
+            json = json.trim();
+            if (!json.startsWith("[") || !json.endsWith("]")) return items;
+
+            json = json.substring(1, json.length() - 1); // Remove [ ]
+            String[] itemStrings = json.split("\\},\\{");
+
+            for (String itemStr : itemStrings) {
+                itemStr = itemStr.replace("{", "").replace("}", "");
+                String[] parts = itemStr.split(",");
+
+                UUID productId = null;
+                Integer quantity = null;
+
+                for (String part : parts) {
+                    String[] kv = part.split(":");
+                    if (kv.length != 2) continue;
+
+                    String key = kv[0].replace("\"", "").trim();
+                    String value = kv[1].replace("\"", "").trim();
+
+                    if ("productId".equals(key)) {
+                        productId = UUID.fromString(value);
+                    } else if ("quantity".equals(key)) {
+                        quantity = Integer.parseInt(value);
+                    }
+                }
+
+                if (productId != null && quantity != null) {
+                    Product product = productRepository.findById(productId).orElse(null);
+                    if (product != null) {
+                        items.add(com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem.builder()
+                                .productId(product.getId())
+                                .productName(product.getName())
+                                .productSku(product.getSku())
+                                .quantity(quantity)
+                                .categoryName(product.getCategory() != null ? product.getCategory().getName() : null)
+                                .subcategoryName(product.getSubcategory() != null ? product.getSubcategory().getName() : null)
+                                .build());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // Log error and return empty list
+            return new ArrayList<>();
+        }
+
+        return items;
+    }
+
+    // Helper class for pattern detection
+    private static class ProductCoOccurrence {
+        Product product;
+        int orderCount = 0;
+        int totalQuantity = 0;
     }
 }

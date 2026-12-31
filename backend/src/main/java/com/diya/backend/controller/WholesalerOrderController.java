@@ -196,4 +196,102 @@ public class WholesalerOrderController {
                 .previousDue(orderService.getPreviousDueForRetailerAcceptedOnly(identifier, authType, retailerId, excludeOrderId))
                 .build());
     }
+
+    /**
+     * Get recently ordered items for a specific retailer.
+     * Returns products that the retailer has ordered before, sorted by frequency.
+     */
+    @GetMapping("/retailer/{retailerId}/recently-ordered")
+    public ResponseEntity<List<com.diya.backend.dto.order.RecentlyOrderedItemDTO>> getRecentlyOrderedItems(
+            @PathVariable UUID retailerId,
+            @RequestParam(required = false, defaultValue = "10") Integer limit) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String identifier = auth.getName();
+
+        List<com.diya.backend.dto.order.RecentlyOrderedItemDTO> items =
+                orderService.getRecentlyOrderedItems(identifier, retailerId, limit);
+
+        return ResponseEntity.ok(items);
+    }
+
+    /**
+     * Get order templates for a retailer (auto-detected patterns + manual templates)
+     */
+    @GetMapping("/retailer/{retailerId}/templates")
+    public ResponseEntity<List<com.diya.backend.dto.order.OrderTemplateDTO>> getOrderTemplates(
+            @PathVariable UUID retailerId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String identifier = auth.getName();
+
+        List<com.diya.backend.dto.order.OrderTemplateDTO> templates =
+                orderService.getOrderTemplates(identifier, retailerId);
+
+        return ResponseEntity.ok(templates);
+    }
+
+    /**
+     * Save a new order template
+     */
+    @PostMapping("/retailer/{retailerId}/templates")
+    public ResponseEntity<com.diya.backend.dto.order.OrderTemplateDTO> saveOrderTemplate(
+            @PathVariable UUID retailerId,
+            @RequestBody Map<String, Object> request) {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            String identifier = auth.getName();
+
+            String name = (String) request.get("name");
+            String description = (String) request.get("description");
+
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> itemMaps = (List<Map<String, Object>>) request.get("items");
+
+            List<com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem> items = new ArrayList<>();
+            if (itemMaps != null) {
+                for (Map<String, Object> itemMap : itemMaps) {
+                    String productIdStr = (String) itemMap.get("productId");
+                    Integer quantity = itemMap.get("quantity") instanceof Integer
+                            ? (Integer) itemMap.get("quantity")
+                            : Integer.parseInt(itemMap.get("quantity").toString());
+
+                    items.add(com.diya.backend.dto.order.OrderTemplateDTO.TemplateItem.builder()
+                            .productId(UUID.fromString(productIdStr))
+                            .quantity(quantity)
+                            .build());
+                }
+            }
+
+            com.diya.backend.dto.order.OrderTemplateDTO template =
+                    orderService.saveOrderTemplate(identifier, retailerId, name, description, items);
+
+            return ResponseEntity.ok(template);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /**
+     * Delete an order template
+     */
+    @DeleteMapping("/templates/{templateId}")
+    public ResponseEntity<Void> deleteOrderTemplate(@PathVariable UUID templateId) {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            String identifier = auth.getName();
+
+            orderService.deleteOrderTemplate(identifier, templateId);
+            return ResponseEntity.ok().build();
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /**
+     * Record template usage (called when template is used to create an order)
+     */
+    @PostMapping("/templates/{templateId}/use")
+    public ResponseEntity<Void> recordTemplateUsage(@PathVariable UUID templateId) {
+        orderService.recordTemplateUsage(templateId);
+        return ResponseEntity.ok().build();
+    }
 }

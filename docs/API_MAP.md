@@ -168,6 +168,15 @@ Note: Not all endpoints use this wrapper. Many GETs return entities/DTOs directl
 | POST | `/api/wholesaler/orders/{orderId}/complete` | — | `Order` | Wholesaler |
 | POST | `/api/wholesaler/orders/{orderId}/cancel` | — | `Order` | Wholesaler |
 | POST | `/api/wholesaler/orders/{orderId}/edit` | `WholesalerOrderEditRequest` (items/quantities) | `Order` | Wholesaler |
+| GET | `/api/wholesaler/orders/retailer/{retailerId}/recently-ordered` | `?limit=10` | `List<RecentlyOrderedItemDTO>` | Wholesaler |
+| GET | `/api/wholesaler/orders/retailer/{retailerId}/templates` | — | `List<OrderTemplateDTO>` | Wholesaler |
+| POST | `/api/wholesaler/orders/retailer/{retailerId}/templates` | `{ name, description?, items: [{productId, quantity}] }` | `OrderTemplateDTO` | Wholesaler |
+| DELETE | `/api/wholesaler/orders/templates/{templateId}` | — | `void` | Wholesaler |
+| POST | `/api/wholesaler/orders/templates/{templateId}/use` | — | `void` | Wholesaler |
+
+**RecentlyOrderedItemDTO**: Contains product details (id, name, SKU, category, price, stock) + ordering history (lastOrderedQuantity, lastOrderedDate, totalOrderCount). Sorted by frequency (most ordered first).
+
+**OrderTemplateDTO**: Contains template metadata (id, name, description, type=AUTO_DETECTED|MANUAL) + items array (productId, productName, quantity, category). Auto-detected templates include "Frequent Restock" (products ordered in 50%+ of orders) and "Repeat Last Order".
 
 ---
 

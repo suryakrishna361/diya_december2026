@@ -320,16 +320,17 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
           setOpen(true);
           setQuery("");
         }}
+        className="h-11 text-base"
       />
 
       {open && (
-        <div className="absolute z-30 mt-1 w-full rounded-md border bg-white shadow-md">
-          <div className="flex items-center justify-between border-b px-3 py-2">
-            <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
+        <div className="absolute z-30 mt-1 w-full rounded-lg border-2 bg-white shadow-xl">
+          <div className="flex items-center justify-between border-b bg-gray-50 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-gray-700">
               {path.length > 1 && !searchMode ? (
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900"
+                  className="inline-flex items-center gap-1 text-gray-600 hover:text-gray-900 font-medium"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={goBack}
                 >
@@ -343,7 +344,7 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
             {!searchMode && path.length > 1 && (
               <button
                 type="button"
-                className="text-xs text-gray-500 hover:text-gray-800"
+                className="text-xs text-primary hover:text-primary/80 font-medium"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={goRoot}
               >
@@ -352,15 +353,15 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
             )}
           </div>
 
-          <div className="max-h-72 overflow-auto py-1">
+          <div className="max-h-96 overflow-auto py-2">
             {loading ? (
-              <div className="flex items-center gap-2 px-3 py-2 text-sm text-gray-500">
+              <div className="flex items-center gap-2 px-4 py-3 text-sm text-gray-500">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Loading...
               </div>
             ) : searchMode ? (
               searchResults.length === 0 ? (
-                <div className="px-3 py-2 text-sm text-gray-500">No results found</div>
+                <div className="px-4 py-3 text-sm text-gray-500">No results found</div>
               ) : (
                 searchResults.map((r, idx) => {
                   if (r.kind === "product") {
@@ -371,7 +372,7 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                         key={`p-${r.product.id}-${idx}`}
                         type="button"
                         className={cn(
-                          "flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-100"
+                          "flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-100 border-b border-gray-100 last:border-b-0"
                         )}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
@@ -381,10 +382,10 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                           setOpen(false);
                         }}
                       >
-                        <Package className="mt-0.5 h-4 w-4 text-gray-400" />
-                        <span className="flex-1">
-                          <span className="font-medium">{label}</span>
-                          {meta ? <div className="text-xs text-gray-500">{meta}</div> : null}
+                        <Package className="mt-0.5 h-5 w-5 text-primary/60 shrink-0" />
+                        <span className="flex-1 min-w-0">
+                          <span className="font-semibold text-sm block">{label}</span>
+                          {meta ? <div className="text-xs text-gray-500 mt-0.5">{meta}</div> : null}
                         </span>
                       </button>
                     );
@@ -394,7 +395,7 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                       <button
                         key={`c-${r.id}-${idx}`}
                         type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-100"
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-100 border-b border-gray-100 last:border-b-0"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           const cat = categories.find((c) => c.id === r.id);
@@ -404,8 +405,8 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                           }
                         }}
                       >
-                        <Folder className="h-4 w-4 text-gray-400" />
-                        <span className="font-medium">Category: {r.name}</span>
+                        <Folder className="h-5 w-5 text-blue-500/60 shrink-0" />
+                        <span className="font-semibold text-sm">Category: {r.name}</span>
                       </button>
                     );
                   }
@@ -414,7 +415,7 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                     <button
                       key={`s-${r.id}-${idx}`}
                       type="button"
-                      className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-100"
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-100 border-b border-gray-100 last:border-b-0"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setQuery("");
@@ -428,38 +429,38 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                         }
                       }}
                     >
-                      <Tag className="h-4 w-4 text-gray-400" />
-                      <span className="font-medium">Subcategory: {r.name}</span>
+                      <Tag className="h-5 w-5 text-green-500/60 shrink-0" />
+                      <span className="font-semibold text-sm">Subcategory: {r.name}</span>
                     </button>
                   );
                 })
               )
             ) : path.length <= 1 ? (
               categories.length === 0 ? (
-                <div className="px-3 py-2 text-sm text-gray-500">No categories</div>
+                <div className="px-4 py-3 text-sm text-gray-500">No categories</div>
               ) : (
                 categories.map((c) => (
                   <button
                     key={c.id}
                     type="button"
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-100"
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-100 border-b border-gray-100 last:border-b-0"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => openCategory(c)}
                   >
-                    <Folder className="h-4 w-4 text-gray-400" />
-                    <span className="font-medium">{c.name}</span>
+                    <Folder className="h-5 w-5 text-blue-500/60 shrink-0" />
+                    <span className="font-semibold text-sm">{c.name}</span>
                   </button>
                 ))
               )
             ) : (products.length > 0 || subcats.length > 0) ? (
               <>
                 {products.length > 0 && (
-                  <div className="space-y-1">
+                  <div>
                     {products.map((p) => (
                       <button
                         key={p.id}
                         type="button"
-                        className="flex w-full items-start gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-100"
+                        className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-100 border-b border-gray-100 last:border-b-0"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           onPick({ productId: p.id, productLabel: p.name });
@@ -468,33 +469,33 @@ export function ProductPicker({ value, placeholder, onPick }: Props) {
                           setOpen(false);
                         }}
                       >
-                        <Package className="mt-0.5 h-4 w-4 text-gray-400" />
-                        <span className="flex-1">
-                          <span className="font-medium">{p.name}</span>
+                        <Package className="mt-0.5 h-5 w-5 text-primary/60 shrink-0" />
+                        <span className="flex-1 min-w-0">
+                          <span className="font-semibold text-sm">{p.name}</span>
                         </span>
                       </button>
                     ))}
                   </div>
                 )}
                 {subcats.length > 0 && (
-                  <div className="space-y-1">
+                  <div>
                     {subcats.map((s) => (
                       <button
                         key={s.id}
                         type="button"
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50 focus:bg-gray-100"
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 focus:bg-gray-100 border-b border-gray-100 last:border-b-0"
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => openSubcategory(s)}
                       >
-                        <Tag className="h-4 w-4 text-gray-400" />
-                        <span className="font-medium">{s.name}</span>
+                        <Tag className="h-5 w-5 text-green-500/60 shrink-0" />
+                        <span className="font-semibold text-sm">{s.name}</span>
                       </button>
                     ))}
                   </div>
                 )}
               </>
             ) : (
-              <div className="px-3 py-2 text-sm text-gray-500">No items</div>
+              <div className="px-4 py-3 text-sm text-gray-500">No items</div>
             )}
           </div>
         </div>
