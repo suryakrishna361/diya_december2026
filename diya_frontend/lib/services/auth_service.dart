@@ -138,6 +138,33 @@ class AuthService {
     }
   }
 
+  /// Send email OTP via DIYA backend (returns OTP string for display)
+  Future<String> sendEmailOtp(String email) async {
+    final res = await _dio.post(
+      '/api/auth/send-email-otp',
+      data: {'email': email},
+    );
+    final body = res.data as Map<String, dynamic>;
+    if (body['success'] != true) {
+      throw Exception(body['message'] ?? 'Failed to send OTP');
+    }
+    return body['otp'] as String;
+  }
+
+  /// Verify email OTP via DIYA backend
+  Future<bool> verifyEmailOtp(String email, String otp) async {
+    try {
+      final res = await _dio.post(
+        '/api/auth/verify-email-otp',
+        data: {'email': email, 'otp': otp},
+      );
+      final body = res.data as Map<String, dynamic>;
+      return body['success'] == true;
+    } on DioException {
+      return false;
+    }
+  }
+
   Future<void> logout() async {
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: 'user_role');

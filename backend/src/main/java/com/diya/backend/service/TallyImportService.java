@@ -26,7 +26,7 @@ public class TallyImportService {
     private final WholesalerRepository wholesalerRepository;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
-    private final ProductTallyMappingRepository productTallyMappingRepository;
+    private final TallyProductSaverService tallyProductSaverService;
 
     private Wholesaler resolveWholesaler(String identifier) {
         if (identifier.contains("@")) {
@@ -126,6 +126,19 @@ public class TallyImportService {
         return doImport(wholesaler, items);
     }
 
+    // Max lengths matching DB column sizes — we clip rather than reject
+    private static final int MAX_NAME    = 250;
+    private static final int MAX_UNIT    = 100;
+    private static final int MAX_HSN     = 20;
+    private static final int MAX_CATNAME = 250;
+
+    private static String clip(String value, int max) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.length() > max ? trimmed.substring(0, max) : trimmed;
+    }
+
+    // Not @Transactional — per-product saves use REQUIRES_NEW via TallyProductSaverService
     private TallyImportResultDTO doImport(Wholesaler wholesaler, List<TallyStockItemDTO> items) {
         if (items.isEmpty()) {
             return TallyImportResultDTO.builder()
@@ -133,7 +146,7 @@ public class TallyImportService {
                     .build();
         }
 
-        // Build a name → Product map for existing products (for HSN/GST updates)
+        // Build a name → Product map for existing products (for HSN/GST/unit updates)
         Map<String, Product> existingProductMap = productRepository.findByWholesalerId(wholesaler.getId())
                 .stream().filter(p -> !p.isDeleted())
                 .collect(Collectors.toMap(p -> p.getName().toLowerCase().trim(), p -> p));
@@ -151,79 +164,109 @@ public class TallyImportService {
 
         Map<String, List<TallyStockItemDTO>> byGroup = groupByCategory(items);
 
-        int categoriesCreated = 0, productsCreated = 0, productsSkipped = 0;
+        int categoriesCreated = 0, productsCreated = 0, productsSkipped = 0, productsErrored = 0;
 
         for (Map.Entry<String, List<TallyStockItemDTO>> entry : byGroup.entrySet()) {
-            String catName = entry.getKey();
+            // Clip category name to DB limit
+            String catName = clip(entry.getKey(), MAX_CATNAME);
+            if (catName == null || catName.isBlank()) catName = UNCATEGORIZED;
 
-            // Find or create category
+            // Find or create category (each in its own try so one bad category doesn't abort all)
             Category category = categoryMap.get(catName.toLowerCase());
             if (category == null) {
-                category = categoryRepository.save(
-                        Category.builder().wholesaler(wholesaler).name(catName).build());
-                categoryMap.put(catName.toLowerCase(), category);
-                categoriesCreated++;
-                log.info("Tally import: created category '{}'", catName);
+                try {
+                    category = categoryRepository.save(
+                            Category.builder().wholesaler(wholesaler).name(catName).build());
+                    categoryMap.put(catName.toLowerCase(), category);
+                    categoriesCreated++;
+                    log.info("Tally import: created category '{}'", catName);
+                } catch (Exception e) {
+                    log.warn("Tally import: could not create category '{}': {}", catName, e.getMessage());
+                    // Fall back to Uncategorized
+                    category = categoryMap.computeIfAbsent(UNCATEGORIZED.toLowerCase(), k -> {
+                        Category uc = categoryRepository.findByWholesalerIdAndNameIgnoreCase(
+                                wholesaler.getId(), UNCATEGORIZED).orElseGet(() ->
+                            categoryRepository.save(Category.builder()
+                                    .wholesaler(wholesaler).name(UNCATEGORIZED).build()));
+                        return uc;
+                    });
+                }
             }
 
             for (TallyStockItemDTO item : entry.getValue()) {
-                String nameTrimmed = item.getName().trim();
+                // ── Sanitize every field — clip to DB column limit, never reject ──
+                String rawName = item.getName() != null ? item.getName() : "";
+                String nameTrimmed = clip(rawName, MAX_NAME);
+                if (nameTrimmed == null || nameTrimmed.isBlank()) {
+                    log.warn("Tally import: skipping item with blank name");
+                    productsErrored++;
+                    continue;
+                }
                 String nameKey = nameTrimmed.toLowerCase();
-                String unit = item.getBaseUnit() != null ? item.getBaseUnit().toUpperCase().trim() : null;
+
+                String unit    = clip(item.getBaseUnit(), MAX_UNIT);
+                String hsnCode = clip(item.getHsnCode(), MAX_HSN);
+                BigDecimal gstRate = item.getGstRate();
+                BigDecimal price   = item.getRate() != null ? item.getRate() : BigDecimal.ZERO;
+                Integer stock      = parseStockQty(item.getClosingBalance());
 
                 if (existingNames.contains(nameKey)) {
-                    // Update HSN, GST rate, and unit on existing products from Tally
+                    // Update HSN, GST rate, unit on existing products with whatever Tally has
                     Product existing = existingProductMap.get(nameKey);
                     boolean changed = false;
-                    if (item.getHsnCode() != null && (existing.getHsnCode() == null || existing.getHsnCode().isBlank())) {
-                        existing.setHsnCode(item.getHsnCode());
+                    if (hsnCode != null && (existing.getHsnCode() == null || existing.getHsnCode().isBlank())) {
+                        existing.setHsnCode(hsnCode);
                         changed = true;
                     }
-                    if (item.getGstRate() != null && existing.getGstRate() == null) {
-                        existing.setGstRate(item.getGstRate());
+                    if (gstRate != null && existing.getGstRate() == null) {
+                        existing.setGstRate(gstRate);
                         changed = true;
                     }
                     if (unit != null && (existing.getUnit() == null || existing.getUnit().isBlank())) {
                         existing.setUnit(unit);
                         changed = true;
                     }
-                    if (changed) productRepository.save(existing);
+                    if (changed) {
+                        try {
+                            tallyProductSaverService.updateExistingProduct(existing);
+                        } catch (Exception e) {
+                            log.warn("Tally import: could not update existing product '{}': {}", nameTrimmed, e.getMessage());
+                        }
+                    }
                     productsSkipped++;
                     continue;
                 }
 
-                String sku = generateSku(nextSeq);
-                Integer stock = parseStockQty(item.getClosingBalance());
-                BigDecimal price = item.getRate() != null ? item.getRate() : BigDecimal.ZERO;
+                // New product — save in its own REQUIRES_NEW transaction
+                try {
+                    String sku = generateSku(nextSeq);
+                    Product product = Product.builder()
+                            .wholesaler(wholesaler)
+                            .category(category)
+                            .name(nameTrimmed)
+                            .unit(unit)
+                            .hsnCode(hsnCode)
+                            .gstRate(gstRate)
+                            .price(price)
+                            .stock(stock != null ? stock : 0)
+                            .sequenceNumber(nextSeq)
+                            .sku(sku)
+                            .tallyItemSynced(true)
+                            .build();
 
-                Product product = productRepository.save(Product.builder()
-                        .wholesaler(wholesaler)
-                        .category(category)
-                        .name(nameTrimmed)
-                        .unit(unit)
-                        .hsnCode(item.getHsnCode())
-                        .gstRate(item.getGstRate())
-                        .price(price)
-                        .stock(stock != null ? stock : 0)
-                        .sequenceNumber(nextSeq)
-                        .sku(sku)
-                        .tallyItemSynced(true)
-                        .build());
-
-                productTallyMappingRepository.save(ProductTallyMapping.builder()
-                        .wholesaler(wholesaler)
-                        .product(product)
-                        .tallyStockItemName(nameTrimmed)
-                        .build());
-
-                existingProductMap.put(nameKey, product);
-                nextSeq++;
-                productsCreated++;
+                    Product saved = tallyProductSaverService.saveNewProduct(product, wholesaler, nameTrimmed);
+                    existingProductMap.put(nameKey, saved);
+                    nextSeq++;
+                    productsCreated++;
+                } catch (Exception e) {
+                    log.warn("Tally import: skipping product '{}': {}", nameTrimmed, e.getMessage());
+                    productsErrored++;
+                }
             }
         }
 
-        log.info("Tally import done for wholesaler {}: {} categories, {} products created, {} skipped",
-                wholesaler.getId(), categoriesCreated, productsCreated, productsSkipped);
+        log.info("Tally import done for wholesaler {}: {} categories, {} created, {} skipped, {} errored",
+                wholesaler.getId(), categoriesCreated, productsCreated, productsSkipped, productsErrored);
 
         return TallyImportResultDTO.builder()
                 .totalFound(items.size())

@@ -6,6 +6,7 @@ import {
   Plus,
   Phone,
   MessageCircle,
+  Send,
 } from "lucide-react";
 import { RegionCombobox } from "@/components/ui/RegionCombobox";
 import { parseApiDate } from "@/lib/date";
@@ -27,6 +28,8 @@ import { AddRetailerModal } from "@/components/retailers/AddRetailerModal";
 import { AddPaymentModal } from "@/components/payments/AddPaymentModal";
 import { RetailerTierBadge } from "@/components/retailers/RetailerTierBadge";
 import { formatINR } from "@/lib/money";
+import { useToast } from "@/hooks/use-toast";
+import api from "@/lib/axios";
 import { matchesRegionFilter } from "@/lib/regions";
 import { useRetailerRegions } from "@/hooks/useRetailerRegions";
 import { useCardRegionGuard } from "@/hooks/useCardRegionGuard";
@@ -75,6 +78,52 @@ export default function Retailers() {
   const [addRetailerOpen, setAddRetailerOpen] = useState(false);
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
   const [addPaymentRetailerId, setAddPaymentRetailerId] = useState("");
+  const [sendingReminder, setSendingReminder] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  // OTP lookup for retailer signup testing
+  const [otpEmail, setOtpEmail] = useState("");
+  const [otpResult, setOtpResult] = useState<string | null>(null);
+  const [otpLoading, setOtpLoading] = useState(false);
+
+  const handleLookupOtp = async () => {
+    if (!otpEmail.trim()) return;
+    setOtpLoading(true);
+    setOtpResult(null);
+    try {
+      const res = await api.post("/auth/dev/peek-otp", { email: otpEmail.trim() });
+      const otp = res.data?.otp;
+      setOtpResult(otp ?? "No pending OTP for this email.");
+    } catch {
+      setOtpResult("Could not fetch OTP.");
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  async function handleRequestPaymentWhatsApp(e: React.MouseEvent, retailerId: string, outstandingAmount: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    setSendingReminder(retailerId);
+    try {
+      await api.post(`/wholesaler/retailers/${retailerId}/request-payment-whatsapp`, {
+        outstandingAmount,
+      });
+      toast({
+        title: "Payment request sent",
+        description: "WhatsApp message sent to the retailer.",
+        className: "bg-green-50 border-green-200 text-green-800",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Could not send WhatsApp",
+        description: err?.response?.data?.message || err?.message || "Check backend logs for the Meta API error.",
+        variant: "destructive",
+      });
+    } finally {
+      setSendingReminder(null);
+    }
+  }
 
   useCardRegionGuard(filterRegion, regions, regionsLoading, setFilterRegion);
   const [retailersReloadToken, setRetailersReloadToken] = useState(0);
@@ -207,6 +256,41 @@ export default function Retailers() {
           <p>{error}</p>
         </div>
       )}
+
+      {/* OTP Lookup — for testing retailer signup when email delivery is unavailable */}
+      <Card className="border-orange-200 bg-orange-50">
+        <CardContent className="pt-4 pb-4">
+          <p className="text-xs font-semibold text-orange-700 uppercase tracking-wide mb-3">
+            Test Mode — Retailer Signup OTP
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="email"
+              placeholder="Retailer's email address"
+              value={otpEmail}
+              onChange={(e) => { setOtpEmail(e.target.value); setOtpResult(null); }}
+              className="flex-1 h-9 rounded-md border border-orange-200 bg-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-orange-400"
+              onKeyDown={(e) => { if (e.key === "Enter") handleLookupOtp(); }}
+            />
+            <Button
+              size="sm"
+              className="bg-orange-500 hover:bg-orange-600 text-white"
+              onClick={handleLookupOtp}
+              disabled={otpLoading || !otpEmail.trim()}
+            >
+              {otpLoading ? "…" : "Get OTP"}
+            </Button>
+          </div>
+          {otpResult !== null && (
+            <div className="mt-3 flex items-center gap-3">
+              <span className="text-xs text-orange-700">OTP:</span>
+              <span className="text-2xl font-black tracking-widest text-orange-900">
+                {otpResult}
+              </span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Loading State */}
       {isLoading && retailers.length === 0 && (
@@ -345,18 +429,16 @@ export default function Retailers() {
                   </div>
 
                   {isOverdue && (
-                    <div className="flex items-center justify-end lg:w-auto border-t lg:border-t-0 border-gray-100 pt-4 lg:pt-0">
+                    <div className="flex items-center gap-2 justify-end lg:w-auto border-t lg:border-t-0 border-gray-100 pt-4 lg:pt-0">
                       <Button
                         size="sm"
-                        className="h-9 gap-2 bg-green-600 hover:bg-green-700 text-white shadow-sm"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setAddPaymentRetailerId(retailer.id);
-                          setAddPaymentOpen(true);
-                        }}
+                        variant="outline"
+                        className="h-9 gap-2 border-green-200 text-green-700 hover:bg-green-50"
+                        disabled={sendingReminder === retailer.id}
+                        onClick={(e) => handleRequestPaymentWhatsApp(e, retailer.id, Number(summary?.totalOutstanding ?? 0))}
                       >
-                        Request Payment
+                        <Send className="h-3.5 w-3.5" />
+                        {sendingReminder === retailer.id ? "Sending…" : "Request via WhatsApp"}
                       </Button>
                     </div>
                   )}

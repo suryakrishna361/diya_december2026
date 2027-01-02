@@ -17,6 +17,7 @@ import {
   Truck,
   XCircle,
   Banknote,
+  Bell,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +35,8 @@ import {
 } from "@/services/retailerCredit";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import api from "@/lib/axios";
 import { fetchOrders, OrderListItem } from "@/services/order";
 import { fetchRetailerStatement } from "@/services/khatabook";
 import { AddPaymentModal } from "@/components/payments/AddPaymentModal";
@@ -112,6 +115,16 @@ export default function RetailerProfile() {
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
   const [creditLimitInput, setCreditLimitInput] = useState("");
   const [gstNumberInput, setGstNumberInput] = useState("");
+
+  const [sendingReminder, setSendingReminder] = useState(false);
+
+  // WhatsApp notification settings state
+  const [notifSettings, setNotifSettings] = useState({
+    paymentReminderEnabled: true,
+    paymentReminderDaysBefore: 3,
+    overdueAlertEnabled: true,
+    overdueAlertDaysAfter: 1,
+  });
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -174,6 +187,23 @@ export default function RetailerProfile() {
         variant: "destructive",
       });
     },
+  });
+
+  // Fetch and save notification settings
+  useQuery({
+    queryKey: ["retailer-notif-settings", retailerId],
+    queryFn: async () => {
+      const res = await api.get(`/wholesaler/retailers/${retailerId}/notification-settings`);
+      setNotifSettings(res.data);
+      return res.data;
+    },
+    enabled: !!retailerId,
+  });
+
+  const saveNotifMutation = useMutation({
+    mutationFn: () => api.put(`/wholesaler/retailers/${retailerId}/notification-settings`, notifSettings),
+    onSuccess: () => toast({ title: "Notification settings saved", className: "bg-green-50 border-green-200 text-green-800" }),
+    onError: (err: any) => toast({ title: "Could not save settings", description: err?.response?.data?.message || err?.message, variant: "destructive" }),
   });
 
   const connectionStatus = data?.connectionStatus ?? "APPROVED";
@@ -642,6 +672,110 @@ export default function RetailerProfile() {
                        <MapPin className="h-4 w-4 text-gray-400 shrink-0 mt-0.5" />
                        <span className="break-words">{addressDisplay}</span>
                     </div>
+                 </div>
+              </CardContent>
+           </Card>
+
+           {/* WhatsApp Notification Settings */}
+           <Card className="border-gray-200 shadow-sm bg-white">
+              <CardHeader className="pb-3">
+                 <div className="flex items-center gap-2">
+                    <Bell className="h-4 w-4 text-green-600" />
+                    <CardTitle className="text-base">WhatsApp Notifications</CardTitle>
+                 </div>
+                 <p className="text-xs text-gray-400 mt-1">Controls when this retailer gets payment reminders via WhatsApp.</p>
+              </CardHeader>
+              <CardContent className="space-y-5">
+
+                 {/* Payment Reminder */}
+                 <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                       <div>
+                          <p className="text-sm font-medium text-gray-900">Payment Reminder</p>
+                          <p className="text-xs text-gray-500">Remind before credit due date</p>
+                       </div>
+                       <Switch
+                          checked={notifSettings.paymentReminderEnabled}
+                          onCheckedChange={(v) => setNotifSettings(s => ({ ...s, paymentReminderEnabled: v }))}
+                       />
+                    </div>
+                    {notifSettings.paymentReminderEnabled && (
+                       <div className="flex items-center gap-3 pl-1">
+                          <Label className="text-xs text-gray-500 whitespace-nowrap">Send</Label>
+                          <Input
+                             type="number"
+                             min={1} max={14}
+                             value={notifSettings.paymentReminderDaysBefore}
+                             onChange={(e) => setNotifSettings(s => ({ ...s, paymentReminderDaysBefore: Math.max(1, Math.min(14, Number(e.target.value))) }))}
+                             className="h-8 w-16 text-sm text-center"
+                          />
+                          <Label className="text-xs text-gray-500 whitespace-nowrap">days before due date</Label>
+                       </div>
+                    )}
+                 </div>
+
+                 <Separator />
+
+                 {/* Overdue Alert */}
+                 <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                       <div>
+                          <p className="text-sm font-medium text-gray-900">Overdue Alert</p>
+                          <p className="text-xs text-gray-500">Alert after payment is overdue</p>
+                       </div>
+                       <Switch
+                          checked={notifSettings.overdueAlertEnabled}
+                          onCheckedChange={(v) => setNotifSettings(s => ({ ...s, overdueAlertEnabled: v }))}
+                       />
+                    </div>
+                    {notifSettings.overdueAlertEnabled && (
+                       <div className="flex items-center gap-3 pl-1">
+                          <Label className="text-xs text-gray-500 whitespace-nowrap">Send</Label>
+                          <Input
+                             type="number"
+                             min={0} max={7}
+                             value={notifSettings.overdueAlertDaysAfter}
+                             onChange={(e) => setNotifSettings(s => ({ ...s, overdueAlertDaysAfter: Math.max(0, Math.min(7, Number(e.target.value))) }))}
+                             className="h-8 w-16 text-sm text-center"
+                          />
+                          <Label className="text-xs text-gray-500 whitespace-nowrap">
+                             {notifSettings.overdueAlertDaysAfter === 0 ? "days after (on due date)" : "days after due date"}
+                          </Label>
+                       </div>
+                    )}
+                 </div>
+
+                 <div className="flex gap-2 pt-1">
+                    <Button
+                       size="sm"
+                       variant="outline"
+                       className="flex-1 border-green-200 text-green-700 hover:bg-green-50 gap-1.5"
+                       disabled={sendingReminder}
+                       onClick={async () => {
+                         setSendingReminder(true);
+                         try {
+                           await api.post(`/wholesaler/retailers/${retailerId}/request-payment-whatsapp`, {
+                             outstandingAmount: Number(data?.totalOutstanding ?? 0),
+                           });
+                           toast({ title: "Reminder sent", description: "WhatsApp message sent to retailer.", className: "bg-green-50 border-green-200 text-green-800" });
+                         } catch (err: any) {
+                           toast({ title: "Could not send", description: err?.response?.data?.message || err?.message, variant: "destructive" });
+                         } finally {
+                           setSendingReminder(false);
+                         }
+                       }}
+                    >
+                       <Bell className="h-3.5 w-3.5" />
+                       {sendingReminder ? "Sending…" : "Send Reminder Now"}
+                    </Button>
+                    <Button
+                       size="sm"
+                       className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                       disabled={saveNotifMutation.isPending}
+                       onClick={() => saveNotifMutation.mutate()}
+                    >
+                       {saveNotifMutation.isPending ? "Saving…" : "Save Settings"}
+                    </Button>
                  </div>
               </CardContent>
            </Card>

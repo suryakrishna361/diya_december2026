@@ -71,7 +71,7 @@ public class Product {
          * All nullable for backward compatibility with existing products.
          * ---------------------------------------------------
          */
-        @Column(length = 8)
+        @Column(length = 20)
         private String hsnCode;
 
         @Column(precision = 5, scale = 2)

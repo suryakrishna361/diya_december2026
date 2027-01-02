@@ -1,8 +1,8 @@
 -- Order Templates for quick reordering
 CREATE TABLE order_templates (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    wholesaler_id UUID NOT NULL REFERENCES wholesalers(id) ON DELETE CASCADE,
-    retailer_id UUID NOT NULL REFERENCES retailers(id) ON DELETE CASCADE,
+    wholesaler_id UUID NOT NULL REFERENCES wholesaler_profiles(id) ON DELETE CASCADE,
+    retailer_id UUID NOT NULL REFERENCES retailer_profiles(id) ON DELETE CASCADE,
     name VARCHAR(100) NOT NULL,
     description VARCHAR(500),
     items_json TEXT NOT NULL, -- JSON array: [{"productId":"uuid","quantity":10}]

@@ -5,9 +5,11 @@ import { Link } from "wouter";
 import { fetchKhatabookSummary, fetchKhatabookRetailers } from "@/services/khatabook";
 import { useKpiWidget } from "@/hooks/useDashboard";
 import { KPI_PERIOD_OPTIONS, type KpiTimePeriod } from "@/lib/kpiPeriod";
-import { Search } from "lucide-react";
+import { Search, Send } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import api from "@/lib/axios";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -67,6 +69,32 @@ export default function Khatabook() {
   const [searchQuery, setSearchQuery] = useState("");
   const [addPaymentOpen, setAddPaymentOpen] = useState(false);
   const [addPaymentRetailerId, setAddPaymentRetailerId] = useState("");
+  const [sendingReminder, setSendingReminder] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  async function handleRequestPayment(e: React.MouseEvent, retailerId: string, outstanding: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    setSendingReminder(String(retailerId));
+    try {
+      await api.post(`/wholesaler/retailers/${retailerId}/request-payment-whatsapp`, {
+        outstandingAmount: outstanding,
+      });
+      toast({
+        title: "Payment request sent",
+        description: "WhatsApp message sent to the retailer.",
+        className: "bg-green-50 border-green-200 text-green-800",
+      });
+    } catch (err: any) {
+      toast({
+        title: "Could not send WhatsApp",
+        description: err?.response?.data?.message || err?.message || "Check backend logs for the Meta API error.",
+        variant: "destructive",
+      });
+    } finally {
+      setSendingReminder(null);
+    }
+  }
   const [collectedPeriod, setCollectedPeriod] = useState<KpiTimePeriod>("TODAY");
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
@@ -282,25 +310,23 @@ export default function Khatabook() {
               </div>
 
               <div className="flex items-center gap-2 justify-end sm:w-auto pt-4 sm:pt-0 border-t sm:border-t-0 border-gray-100">
-                <Button
-                  size="sm"
-                  className={`${
-                    item.status === 'Settled' || item.status === 'Advance' || item.status === 'No transactions yet'
-                      ? 'bg-gray-100 text-gray-400 hover:bg-gray-200'
-                      : 'bg-primary hover:bg-primary/90 text-white shadow-sm'
-                  }`}
-                  disabled={item.status === 'Settled' || item.status === 'Advance' || item.status === 'No transactions yet'}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (item.status !== 'Settled' && item.status !== 'Advance' && item.status !== 'No transactions yet') {
-                      setAddPaymentRetailerId(item.id.toString());
-                      setAddPaymentOpen(true);
-                    }
-                  }}
-                >
-                  {item.status === 'Settled' ? 'Settled' : item.status === 'No transactions yet' ? 'No transactions yet' : item.status === 'Advance' ? 'In Credit' : 'Record Payment'}
-                </Button>
+                {(item.status === 'Critical' || item.status === 'Pending' || item.status === 'Due') && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 gap-1.5 border-green-200 text-green-700 hover:bg-green-50"
+                    disabled={sendingReminder === String(item.id)}
+                    onClick={(e) => handleRequestPayment(e, String(item.id), item.outstanding)}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {sendingReminder === String(item.id) ? "Sending…" : "Request via WhatsApp"}
+                  </Button>
+                )}
+                {(item.status === 'Settled' || item.status === 'Advance' || item.status === 'No transactions yet') && (
+                  <span className="text-xs text-gray-400 font-medium px-2">
+                    {item.status === 'Advance' ? 'In Credit' : item.status === 'Settled' ? 'Settled' : 'No transactions'}
+                  </span>
+                )}
               </div>
             </CardContent>
           </Card>

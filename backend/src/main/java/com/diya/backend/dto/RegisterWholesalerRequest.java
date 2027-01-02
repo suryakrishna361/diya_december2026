@@ -48,4 +48,7 @@ public class RegisterWholesalerRequest {
     // Payment Setup
     private String upiId;
     private String qrCodeUrl; // Optional (null if skipped)
+
+    /** Supabase access token after email OTP verification. Required for new signups from the dashboard. */
+    private String supabaseToken;
 }

@@ -1,6 +1,7 @@
 package com.diya.backend.service;
 
 import com.diya.backend.dto.tally.TallyJobDTO;
+import com.diya.backend.dto.tally.TallyPingResponse;
 import com.diya.backend.dto.tally.TallyStockItemDTO;
 import com.diya.backend.entity.TallyJob;
 import com.diya.backend.entity.Wholesaler;
@@ -100,6 +101,12 @@ public class TallyJobService {
                 result = tallyImportService.previewFromItems(wholesaler, items);
             } else if ("TALLY_IMPORT".equals(job.getJobType())) {
                 result = tallyImportService.importFromItems(wholesaler, items);
+            } else if ("TALLY_PING".equals(job.getJobType())) {
+                String companyName = tallyGatewayService.parseFirstCompanyName(xmlData).orElse(null);
+                result = TallyPingResponse.builder()
+                        .connected(true)
+                        .companyName(companyName)
+                        .build();
             } else {
                 throw new IllegalArgumentException("Unknown job type: " + job.getJobType());
             }

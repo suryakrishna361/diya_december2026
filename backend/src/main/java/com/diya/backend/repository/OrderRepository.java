@@ -115,4 +115,21 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             @Param("wholesaler") Wholesaler wholesaler,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
+
+    /** Orders with unpaid credit whose due date falls within the given window — used by WhatsApp scheduler. */
+    @Query("""
+            SELECT o FROM Order o
+            WHERE o.creditDueDate IS NOT NULL
+              AND o.creditDueDate >= :from
+              AND o.creditDueDate < :to
+              AND o.paymentStatus <> com.diya.backend.entity.Order.PaymentStatus.PAID
+              AND o.approvedCreditAmount > 0
+              AND o.status NOT IN (
+                com.diya.backend.entity.Order.Status.REJECTED,
+                com.diya.backend.entity.Order.Status.CANCELLED
+              )
+            """)
+    List<Order> findUnpaidCreditOrdersDueBetween(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 }

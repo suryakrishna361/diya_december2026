@@ -28,6 +28,8 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final RetailerRepository retailerRepository;
+    private final com.diya.backend.service.SupabaseService supabaseService;
+    private final com.diya.backend.service.OtpService otpService;
 
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me() {
@@ -80,6 +82,82 @@ public class AuthController {
 
     /*
      * ----------------------------------------------------
+     * SEND EMAIL OTP (for retailer signup — returns OTP in body for testing)
+     * Expects JSON: { "email": "user@example.com" }
+     * ----------------------------------------------------
+     */
+    @PostMapping("/send-email-otp")
+    public ResponseEntity<Map<String, Object>> sendEmailOtp(@RequestBody Map<String, String> req) {
+        String email = req.get("email");
+        Map<String, Object> resp = new HashMap<>();
+        if (email == null || email.isBlank()) {
+            resp.put("success", false);
+            resp.put("message", "Email is required");
+            return ResponseEntity.badRequest().body(resp);
+        }
+        try {
+            String otp = otpService.generateOtp(email.toLowerCase().trim());
+            resp.put("success", true);
+            resp.put("message", "OTP generated");
+            resp.put("otp", otp); // returned directly for dev/testing
+            return ResponseEntity.ok(resp);
+        } catch (Exception e) {
+            resp.put("success", false);
+            resp.put("message", "Failed: " + e.getMessage());
+            return ResponseEntity.status(500).body(resp);
+        }
+    }
+
+    /*
+     * ----------------------------------------------------
+     * VERIFY EMAIL OTP
+     * Expects JSON: { "email": "user@example.com", "otp": "123456" }
+     * ----------------------------------------------------
+     */
+    @PostMapping("/verify-email-otp")
+    public ResponseEntity<Map<String, Object>> verifyEmailOtp(@RequestBody Map<String, String> req) {
+        String email = req.get("email");
+        String otp = req.get("otp");
+        Map<String, Object> resp = new HashMap<>();
+        if (email == null || email.isBlank() || otp == null || otp.isBlank()) {
+            resp.put("success", false);
+            resp.put("message", "Email and OTP are required");
+            return ResponseEntity.badRequest().body(resp);
+        }
+        boolean valid = otpService.verifyOtp(email.toLowerCase().trim(), otp.trim());
+        if (valid) {
+            resp.put("success", true);
+            resp.put("message", "OTP verified");
+        } else {
+            resp.put("success", false);
+            resp.put("message", "Invalid or expired OTP");
+        }
+        return valid ? ResponseEntity.ok(resp) : ResponseEntity.badRequest().body(resp);
+    }
+
+    /*
+     * ----------------------------------------------------
+     * DEV: Peek at pending OTP for an email (for wholesaler dashboard testing)
+     * Expects JSON: { "email": "user@example.com" }
+     * ----------------------------------------------------
+     */
+    @PostMapping("/dev/peek-otp")
+    public ResponseEntity<Map<String, Object>> peekOtp(@RequestBody Map<String, String> req) {
+        String email = req.get("email");
+        Map<String, Object> resp = new HashMap<>();
+        if (email == null || email.isBlank()) {
+            resp.put("success", false);
+            resp.put("message", "Email is required");
+            return ResponseEntity.badRequest().body(resp);
+        }
+        String otp = otpService.peekOtp(email.toLowerCase().trim());
+        resp.put("success", true);
+        resp.put("otp", otp); // null if no pending OTP
+        return ResponseEntity.ok(resp);
+    }
+
+    /*
+     * ----------------------------------------------------
      * SEND OTP
      * Expects JSON: { "phone": "9876543210" }
      * ----------------------------------------------------
@@ -96,10 +174,9 @@ public class AuthController {
         }
 
         try {
-            String otp = authService.sendOtp(phone);
+            authService.sendOtp(phone);
             resp.put("success", true);
-            resp.put("message", "OTP sent successfully");
-            resp.put("otp", otp);
+            resp.put("message", "OTP sent to your WhatsApp");
             return ResponseEntity.ok(resp);
         } catch (Exception e) {
             resp.put("success", false);
@@ -185,6 +262,14 @@ public class AuthController {
     public ResponseEntity<Map<String, Object>> registerWholesaler(@RequestBody RegisterWholesalerRequest req) {
         Map<String, Object> resp = new HashMap<>();
         try {
+            if (req.getSupabaseToken() != null && !req.getSupabaseToken().isBlank()) {
+                String verifiedEmail = supabaseService.verifyTokenAndGetEmail(req.getSupabaseToken());
+                if (req.getEmail() == null || !req.getEmail().trim().equalsIgnoreCase(verifiedEmail)) {
+                    resp.put("success", false);
+                    resp.put("message", "Email mismatch. Please restart the registration process.");
+                    return ResponseEntity.badRequest().body(resp);
+                }
+            }
             AuthResponse auth = authService.registerWholesaler(req);
             resp.put("success", true);
             resp.put("message", "User registered successfully");
@@ -206,6 +291,19 @@ public class AuthController {
     public ResponseEntity<Map<String, Object>> registerRetailer(@RequestBody RegisterRetailerRequest req) {
         Map<String, Object> resp = new HashMap<>();
         try {
+            // Verify Supabase email OTP before completing registration.
+            // This ensures the user's email is confirmed and the token is genuine.
+            if (req.getSupabaseToken() != null && !req.getSupabaseToken().isBlank()) {
+                String verifiedEmail = supabaseService.verifyTokenAndGetEmail(req.getSupabaseToken());
+                // Ensure the verified email matches what was submitted in the form
+                if (req.getEmail() == null || !req.getEmail().trim().equalsIgnoreCase(verifiedEmail)) {
+                    resp.put("success", false);
+                    resp.put("message", "Email mismatch. Please restart the registration process.");
+                    return ResponseEntity.badRequest().body(resp);
+                }
+            }
+            // Note: supabaseToken not present = legacy/dev flow (allows registration without email OTP).
+
             AuthResponse auth = authService.registerRetailer(req);
             resp.put("success", true);
             resp.put("message", "Retailer registered successfully");

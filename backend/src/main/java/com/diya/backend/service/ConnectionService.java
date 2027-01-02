@@ -24,6 +24,7 @@ public class ConnectionService {
     private final WholesalerRepository wholesalerRepository;
     private final RetailerRepository retailerRepository;
     private final UserRepository userRepository;
+    private final WhatsAppNotificationService whatsAppNotificationService;
 
     /* ------------------------ Retailer APIs ------------------------ */
 
@@ -172,8 +173,19 @@ public class ConnectionService {
 
         conn.setStatus(newStatus);
         conn.setRespondedAt(LocalDateTime.now());
-
         conn = connectionRepository.save(conn);
+
+        // WhatsApp notification to retailer
+        Retailer retailer = conn.getRetailer();
+        String retailerPhone = retailer != null ? retailerPhone(retailer) : null;
+        if (retailerPhone != null) {
+            String retailerName = retailerDisplayName(retailer);
+            String wholesalerName = wholesaler.getBusinessName() != null ? wholesaler.getBusinessName() : "your wholesaler";
+            if (newStatus == Connection.Status.APPROVED) {
+                whatsAppNotificationService.sendConnectionApproved(retailerPhone, retailerName, wholesalerName);
+            }
+        }
+
         return toDto(conn);
     }
 
@@ -314,6 +326,19 @@ public class ConnectionService {
             }
         }
         return emptyToNull(w.getLogoUrl());
+    }
+
+    private static String retailerPhone(Retailer r) {
+        if (r.getPhoneContact() != null && !r.getPhoneContact().isBlank()) return r.getPhoneContact();
+        if (r.getUser() != null && r.getUser().getPhone() != null) return r.getUser().getPhone();
+        return null;
+    }
+
+    private static String retailerDisplayName(Retailer r) {
+        if (r.getShopName() != null && !r.getShopName().isBlank()) return r.getShopName();
+        if (r.getContactName() != null && !r.getContactName().isBlank()) return r.getContactName();
+        if (r.getUser() != null && r.getUser().getName() != null) return r.getUser().getName();
+        return "there";
     }
 
     private static String emptyToNull(String s) {

@@ -183,12 +183,16 @@ export default function OrderDetail() {
           return remaining > 0 ? Number(creditDays) : 0;
         })(),
       }),
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       setCreditLimitConfirmOpen(false);
       invalidateAfterMutation(queryClient, { orderId, retailerId });
+      const retailerName = data?.retailerName;
+      const whatsappSent = data?.whatsappSent;
       toast({
-        title: "Order Approved Successfully",
-        description: "Order status has been updated.",
+        title: "Order Approved",
+        description: whatsappSent
+          ? `WhatsApp notification sent to ${retailerName || "retailer"}`
+          : "Order status has been updated.",
         className: "bg-green-50 border-green-200 text-green-800",
       });
       setAcceptOpen(false);
@@ -545,15 +549,15 @@ export default function OrderDetail() {
                     <CheckCircle2 className="h-4 w-4" /> Approve Order
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="sm:max-w-[520px]">
-                  <DialogHeader>
+                <DialogContent className="sm:max-w-[520px] flex flex-col max-h-[90vh]">
+                  <DialogHeader className="shrink-0">
                     <DialogTitle>Accept Order</DialogTitle>
                     <DialogDescription>
                       For CASH/UPI, enter how much was paid now. If partially paid, the remaining amount is treated as credit and needs credit days.
                     </DialogDescription>
                   </DialogHeader>
 
-                  <div className="space-y-4">
+                  <div className="space-y-4 overflow-y-auto flex-1 pr-1">
                     <div className="space-y-2">
                       <label className="text-sm font-medium text-gray-700">Payment Type</label>
                       <select
@@ -646,10 +650,10 @@ export default function OrderDetail() {
 
                     {hasShortage && (
                       <div className="flex items-start gap-2 rounded-md border border-yellow-200 bg-yellow-50 p-3 text-sm text-yellow-900">
-                        <AlertTriangle className="h-4 w-4 mt-0.5" />
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                         <div>
                           <div className="font-semibold">Stock shortage detected</div>
-                          <div className="text-xs text-yellow-800">Normal accept may fail. You can force accept to proceed.</div>
+                          <div className="text-xs text-yellow-800 mt-0.5">One or more items don't have enough stock. Use <strong>Accept (Override Stock)</strong> to approve anyway.</div>
                         </div>
                       </div>
                     )}
@@ -668,14 +672,14 @@ export default function OrderDetail() {
                     )}
                   </div>
 
-                  <DialogFooter>
+                  <DialogFooter className="shrink-0 pt-2">
                     <Button variant="outline" onClick={() => setAcceptOpen(false)}>
                       Cancel
                     </Button>
-                    {hasShortage && (
+                    {hasShortage ? (
+                      // Stock shortage: normal accept will always fail — only offer force accept as primary
                       <Button
-                        variant="outline"
-                        className="border-yellow-200 text-yellow-800 hover:bg-yellow-50 hover:text-yellow-900"
+                        className="bg-primary hover:bg-primary/90 text-white"
                         disabled={acceptMutation.isPending || ((paymentMode === "CREDIT" || remainingCredit > 0) && Number(creditDays) <= 0)}
                         onClick={() => {
                           const opts = { force: true, forceCredit: false };
@@ -687,27 +691,28 @@ export default function OrderDetail() {
                           acceptMutation.mutate(opts);
                         }}
                       >
-                        Force Accept
+                        Accept (Override Stock)
+                      </Button>
+                    ) : (
+                      <Button
+                        className="bg-primary hover:bg-primary/90 text-white"
+                        disabled={
+                          acceptMutation.isPending ||
+                          ((paymentMode === "CREDIT" || remainingCredit > 0) && Number(creditDays) <= 0)
+                        }
+                        onClick={() => {
+                          const opts = { force: false, forceCredit: false };
+                          pendingAcceptOptsRef.current = opts;
+                          if (wouldExceedRetailerCreditLimit(remainingCredit, acceptCreditSummary)) {
+                            setCreditLimitConfirmOpen(true);
+                            return;
+                          }
+                          acceptMutation.mutate(opts);
+                        }}
+                      >
+                        Accept
                       </Button>
                     )}
-                    <Button
-                      className="bg-primary hover:bg-primary/90 text-white"
-                      disabled={
-                        acceptMutation.isPending ||
-                        ((paymentMode === "CREDIT" || remainingCredit > 0) && Number(creditDays) <= 0)
-                      }
-                      onClick={() => {
-                        const opts = { force: false, forceCredit: false };
-                        pendingAcceptOptsRef.current = opts;
-                        if (wouldExceedRetailerCreditLimit(remainingCredit, acceptCreditSummary)) {
-                          setCreditLimitConfirmOpen(true);
-                          return;
-                        }
-                        acceptMutation.mutate(opts);
-                      }}
-                    >
-                      Accept
-                    </Button>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>

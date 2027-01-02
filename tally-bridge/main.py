@@ -42,6 +42,22 @@ FETCH_STOCK_XML = """<ENVELOPE>
   </BODY>
 </ENVELOPE>"""
 
+FETCH_COMPANY_XML = """<ENVELOPE>
+  <HEADER>
+    <VERSION>1</VERSION>
+    <TALLYREQUEST>EXPORT</TALLYREQUEST>
+    <TYPE>COLLECTION</TYPE>
+    <ID>List of Companies</ID>
+  </HEADER>
+  <BODY>
+    <DESC>
+      <STATICVARIABLES>
+        <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+      </STATICVARIABLES>
+    </DESC>
+  </BODY>
+</ENVELOPE>"""
+
 # Shared status updated by the poll thread, read by the tray icon
 _status = {"ok": True, "text": "Starting..."}
 
@@ -123,6 +139,17 @@ def fetch_tally_stock_xml(tally_url):
     return resp.text
 
 
+def fetch_tally_company_xml(tally_url):
+    resp = requests.post(
+        tally_url,
+        data=FETCH_COMPANY_XML.encode("utf-8"),
+        headers={"Content-Type": "text/xml"},
+        timeout=10,
+    )
+    resp.raise_for_status()
+    return resp.text
+
+
 def poll_once(config, log):
     global _status
     api_url = config["api_url"].rstrip("/")
@@ -170,6 +197,18 @@ def poll_once(config, log):
             ).raise_for_status()
             _status = {"ok": True, "text": "Last sync completed successfully"}
             log.info(f"Job {job_id} completed.")
+        elif job_type == "TALLY_PING":
+            log.info(f"Pinging Tally at {tally_url}…")
+            xml_data = fetch_tally_company_xml(tally_url)
+            log.info(f"Tally ping responded ({len(xml_data)} chars). Sending to DIYA…")
+            requests.put(
+                f"{api_url}/api/bridge/jobs/{job_id}/complete",
+                headers=hdrs,
+                json={"xmlData": xml_data},
+                timeout=15,
+            ).raise_for_status()
+            _status = {"ok": True, "text": "Connected — Tally is running"}
+            log.info(f"Job {job_id} (TALLY_PING) completed.")
         else:
             raise ValueError(f"Unknown job type: {job_type}")
 

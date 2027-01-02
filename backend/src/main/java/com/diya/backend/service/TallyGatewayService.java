@@ -361,7 +361,7 @@ public class TallyGatewayService {
                 .replace("'", "&apos;");
     }
 
-    private Optional<String> parseFirstCompanyName(String xml) {
+    public Optional<String> parseFirstCompanyName(String xml) {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(false);

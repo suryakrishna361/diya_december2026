@@ -37,7 +37,7 @@ import {
 import { WHOLESALER_BUSINESS_TYPES } from "@/lib/businessTypes";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import avatarImage from "@assets/generated_images/professional_business_avatar_for_a_wholesaler.png";
-import { tallyPing, getTallySettings, saveTallySettings, downloadBridgeSetup, type TallySettingsDTO } from "@/services/tally";
+import { createTallyJob, pollJob, getTallySettings, saveTallySettings, downloadBridgeSetup, type TallySettingsDTO } from "@/services/tally";
 import { useLocation } from "wouter";
 import { useAuth } from "@/context/AuthContext";
 import { mergeAuthProfile } from "@/lib/accountProfile";
@@ -323,8 +323,21 @@ export default function SettingsPage() {
     setTallyChecking(true);
     setTallyResult(null);
     try {
-      const res = await tallyPing();
-      setTallyResult(res);
+      const job = await createTallyJob("TALLY_PING");
+      const completed = await pollJob(job.id, 30000);
+      if (completed.status === "COMPLETED") {
+        const data = completed.resultData as { connected: boolean; companyName?: string };
+        setTallyResult(data);
+      } else if (completed.status === "EXPIRED") {
+        setTallyResult({ connected: false });
+        toast({
+          title: "Bridge not responding",
+          description: "Make sure DIYATallyBridge.exe is running on this computer.",
+          variant: "destructive",
+        });
+      } else {
+        setTallyResult({ connected: false });
+      }
     } catch {
       setTallyResult({ connected: false });
     } finally {

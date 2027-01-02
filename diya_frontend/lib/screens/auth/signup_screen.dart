@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:convert';
 import '../../providers/auth_provider.dart';
 import '../../widgets/ui/diya_button.dart';
 import '../../widgets/ui/diya_input.dart';
+import 'email_otp_screen.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({super.key});
@@ -365,46 +367,69 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
 
     setState(() => _loading = true);
 
+    final email = _email.text.trim();
+    final password = _password.text.trim();
     final regionValue = _selectedCityTown?.trim();
 
-    final payload = {
+    final registrationPayload = {
       "name": _name.text.trim(),
-      "email": _email.text.trim(),
+      "email": email,
       "phone": _phone.text.trim(),
-      "password": _password.text.trim(),
-
-      // ✅ retailer-only enforced
+      "password": password,
       "role": "RETAILER",
-
-      // ✅ business details used by backend
       "businessName": _businessName.text.trim(),
-      // ✅ critical: wholesaler dashboard uses retailer region for territory/filters
-      // We store the selected City/Town (PostOffice name) as retailer region.
       "region": regionValue,
-      // Optional informational field (kept aligned with UI "City / Town")
       "city": regionValue,
       "address": _address.text.trim(),
-
-      // optional
       "state": _state.text.trim().isEmpty ? null : _state.text.trim(),
     };
 
-    final ok = await ref.read(authProvider.notifier).register(payload);
+    try {
+      // Generate OTP via DIYA backend (shown on screen for testing)
+      final authService = AuthService();
+      final devOtp = await authService.sendEmailOtp(email);
 
-    setState(() => _loading = false);
+      setState(() => _loading = false);
+      if (!mounted) return;
 
-    if (!mounted) return;
-
-    if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Registration successful! Please login.")),
+      // Navigate to OTP screen with the form data intact
+      Navigator.pushNamed(
+        context,
+        '/email-otp',
+        arguments: EmailOtpArgs(
+          email: email,
+          password: password,
+          registrationPayload: registrationPayload,
+          devOtp: devOtp,
+        ),
       );
-      Navigator.pushReplacementNamed(context, '/home');
-    } else {
+    } catch (e) {
+      setState(() => _loading = false);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Registration failed!")),
+        SnackBar(
+          content: Text('Could not generate OTP. Check your connection.'),
+          backgroundColor: const Color(0xFFF04343),
+        ),
       );
     }
+  }
+
+  String _friendlySupabaseError(String message) {
+    final m = message.toLowerCase();
+    if (m.contains('already registered') || m.contains('already been registered')) {
+      return 'This email is already registered. Please login instead.';
+    }
+    if (m.contains('rate') || m.contains('too many')) {
+      return 'Too many requests. Please wait a moment and try again.';
+    }
+    if (m.contains('invalid email') || m.contains('valid email')) {
+      return 'Please enter a valid email address.';
+    }
+    if (m.contains('weak') || m.contains('password')) {
+      return 'Password is too weak. Use at least 8 characters with upper, lower, number and symbol.';
+    }
+    return message;
   }
   @override
   void dispose() {

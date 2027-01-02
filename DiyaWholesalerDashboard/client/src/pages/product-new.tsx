@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
-import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronsUpDown, Loader2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +10,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Label } from "@/components/ui/label";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -18,16 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
 import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
 import { createProduct, fetchProduct, updateProduct } from "@/services/product";
 import { suggestHsn } from "@/services/hsn";
 import { uploadImageUnsignedToCloudinary, validateImageFile } from "@/lib/cloudinary";
@@ -96,9 +86,6 @@ export default function AddProductPage() {
   const [hsnCode, setHsnCode] = useState("");
   const [gstRate, setGstRate] = useState("");
   const [taxType, setTaxType] = useState<string>("TAXABLE");
-  const [baseUnit, setBaseUnit] = useState("");
-  const [sellingUnit, setSellingUnit] = useState("");
-  const [unitsPerSelling, setUnitsPerSelling] = useState("");
   const [priceIncludesTax, setPriceIncludesTax] = useState(false);
 
   // HSN suggestion: stop auto-fill after user manually edits HSN
@@ -119,11 +106,6 @@ export default function AddProductPage() {
     []
   );
 
-  const UNIT_OPTIONS = useMemo(
-    () => ["NOS", "PCS", "BOX", "PKT", "KG", "GM", "LTR", "ML", "MTR", "FT"],
-    []
-  );
-
   const isNonTaxable = taxType !== "TAXABLE";
 
   useEffect(() => {
@@ -134,99 +116,6 @@ export default function AddProductPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxType]);
-
-  function UnitCombobox({
-    label,
-    value,
-    onChange,
-    placeholder,
-  }: {
-    label: string;
-    value: string;
-    onChange: (next: string) => void;
-    placeholder: string;
-  }) {
-    const [open, setOpen] = useState(false);
-    const [inputVal, setInputVal] = useState("");
-
-    // Options shown: predefined list + any custom value already saved (e.g. imported from Tally)
-    const customOption = value && !UNIT_OPTIONS.includes(value.toUpperCase()) ? value.toUpperCase() : null;
-    const filteredOptions = UNIT_OPTIONS.filter(u =>
-      !inputVal || u.includes(inputVal.toUpperCase())
-    );
-
-    const handleSelect = (u: string) => {
-      onChange(u === value ? "" : u);
-      setInputVal("");
-      setOpen(false);
-    };
-
-    const handleCustomEnter = () => {
-      const trimmed = inputVal.trim().toUpperCase();
-      if (trimmed) {
-        onChange(trimmed);
-        setInputVal("");
-        setOpen(false);
-      }
-    };
-
-    return (
-      <div className="space-y-2">
-        <Label>{label}</Label>
-        <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setInputVal(""); }}>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="outline"
-              role="combobox"
-              aria-expanded={open}
-              className="w-full justify-between h-11 border-gray-200"
-            >
-              <span className={cn("truncate", !value && "text-gray-400")}>
-                {value || placeholder}
-              </span>
-              <ChevronsUpDown className="h-4 w-4 opacity-50" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-            <Command shouldFilter={false}>
-              <CommandInput
-                placeholder="Search or type custom unit…"
-                value={inputVal}
-                onValueChange={setInputVal}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleCustomEnter(); }}}
-              />
-              <CommandList>
-                {filteredOptions.length === 0 && !inputVal && <CommandEmpty>No unit found.</CommandEmpty>}
-                <CommandGroup>
-                  {/* Show custom value at top if already set and not in standard list */}
-                  {customOption && (
-                    <CommandItem key={customOption} value={customOption} onSelect={() => handleSelect(customOption)}>
-                      <Check className={cn("h-4 w-4", value === customOption ? "opacity-100" : "opacity-0")} />
-                      {customOption}
-                    </CommandItem>
-                  )}
-                  {filteredOptions.map((u) => (
-                    <CommandItem key={u} value={u} onSelect={() => handleSelect(u)}>
-                      <Check className={cn("h-4 w-4", value === u ? "opacity-100" : "opacity-0")} />
-                      {u}
-                    </CommandItem>
-                  ))}
-                  {/* Allow using typed value as a custom unit */}
-                  {inputVal.trim() && !UNIT_OPTIONS.includes(inputVal.toUpperCase()) && (
-                    <CommandItem value={inputVal.toUpperCase()} onSelect={handleCustomEnter}>
-                      <Check className="h-4 w-4 opacity-0" />
-                      Use "{inputVal.toUpperCase()}"
-                    </CommandItem>
-                  )}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-      </div>
-    );
-  }
 
   // Debounced HSN suggest: 600ms after name change, call API if name >= 4 chars and user has not edited HSN
   useEffect(() => {
@@ -316,11 +205,8 @@ export default function AddProductPage() {
         if (p.hsnCode) setHsnCode(String(p.hsnCode));
         if (p.gstRate != null) setGstRate(String(p.gstRate));
         if (p.taxType) setTaxType(String(p.taxType));
-        if (p.baseUnit) setBaseUnit(String(p.baseUnit));
         // Auto-open tax section if product already has tax details (e.g. imported from Tally)
         if (p.hsnCode || p.gstRate != null || p.taxType) setTaxSectionOpen(true);
-        if (p.sellingUnit) setSellingUnit(String(p.sellingUnit));
-        if (p.unitsPerSelling != null) setUnitsPerSelling(String(p.unitsPerSelling));
         setPriceIncludesTax(!!p.priceIncludesTax);
         setUserHasEditedHsn(!!p.hsnCode);
       })
@@ -506,9 +392,6 @@ export default function AddProductPage() {
       if (hsnCode.trim()) payload.hsnCode = hsnCode.trim();
       if (gstRate !== "") payload.gstRate = Number(gstRate);
       if (taxType) payload.taxType = taxType;
-      if (baseUnit.trim()) payload.baseUnit = baseUnit.trim();
-      if (sellingUnit.trim()) payload.sellingUnit = sellingUnit.trim();
-      if (unitsPerSelling !== "") payload.unitsPerSelling = Number(unitsPerSelling);
       if (priceIncludesTax) payload.priceIncludesTax = true;
 
       if (productId) {
@@ -657,12 +540,14 @@ export default function AddProductPage() {
                 />
               </div>
 
-              <UnitCombobox
-                label="Unit"
-                value={unit}
-                onChange={setUnit}
-                placeholder="e.g. PCS, KG, BOX"
-              />
+              <div className="space-y-2">
+                <Label>Unit</Label>
+                <Input
+                  placeholder="e.g. PCS, KG, BOX, NOS"
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                />
+              </div>
 
               <Input
                 type="number"
@@ -774,17 +659,17 @@ export default function AddProductPage() {
                     <div className="space-y-2">
                       <Label>HSN Code</Label>
                       <Input
-                        placeholder="Max 8 characters"
+                        placeholder="HSN Code"
                         value={hsnCode}
                         onChange={(e) => {
-                          const val = e.target.value.slice(0, 8);
+                          const val = e.target.value.slice(0, 20);
                           setHsnCode(val);
                           if (!isAutoFillingRef.current) {
                             setUserHasEditedHsn(true);
                             setHsnSuggestionText(null);
                           }
                         }}
-                        maxLength={8}
+                        maxLength={20}
                       />
                       {hsnSuggestionText && (
                         <p className="text-xs text-gray-500">{hsnSuggestionText}</p>
@@ -829,35 +714,6 @@ export default function AddProductPage() {
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <UnitCombobox
-                      label="Base Unit"
-                      value={baseUnit}
-                      onChange={setBaseUnit}
-                      placeholder="Select (optional)"
-                    />
-                    <UnitCombobox
-                      label="Selling Unit"
-                      value={sellingUnit}
-                      onChange={setSellingUnit}
-                      placeholder="Select (optional)"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Units per Selling</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      placeholder="Number"
-                      value={unitsPerSelling}
-                      onChange={(e) => setUnitsPerSelling(e.target.value)}
-                    />
-                    <p className="text-xs text-gray-500">
-                      {sellingUnit && baseUnit && unitsPerSelling
-                        ? `1 ${sellingUnit} = ${unitsPerSelling} ${baseUnit}`
-                        : "Example: 1 BOX = 20 PCS"}
-                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <input

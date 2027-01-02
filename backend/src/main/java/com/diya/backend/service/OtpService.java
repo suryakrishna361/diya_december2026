@@ -1,5 +1,6 @@
 package com.diya.backend.service;
 
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -8,8 +9,11 @@ import java.util.Map;
 import java.util.Random;
 
 @Service
+@RequiredArgsConstructor
 @Slf4j
 public class OtpService {
+
+    private final WhatsAppNotificationService whatsAppNotificationService;
 
     private static final long OTP_VALIDITY_MS = 5 * 60 * 1000; // 5 minutes
     private static final int MAX_VERIFY_ATTEMPTS = 5;
@@ -45,6 +49,7 @@ public class OtpService {
         otpStore.put(phone, new OtpEntry(otp, expiresAt));
 
         log.info("📌 OTP for {} is {}", phone, otp); // Visible in backend logs for testing
+        whatsAppNotificationService.sendOtp(phone, otp);
 
         return otp;
     }
@@ -89,5 +94,16 @@ public class OtpService {
     public boolean consumeVerified(String phone) {
         cleanupExpired();
         return verifiedPhones.remove(phone) != null;
+    }
+
+    /**
+     * Returns the pending OTP for the given identifier without consuming it.
+     * Used by the wholesaler dashboard dev/test helper to display the OTP.
+     */
+    public String peekOtp(String identifier) {
+        cleanupExpired();
+        OtpEntry entry = otpStore.get(identifier);
+        if (entry == null) return null;
+        return entry.otp;
     }
 }

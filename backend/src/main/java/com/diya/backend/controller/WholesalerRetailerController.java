@@ -2,15 +2,18 @@ package com.diya.backend.controller;
 
 import com.diya.backend.entity.Connection;
 import com.diya.backend.entity.Retailer;
+import com.diya.backend.entity.RetailerNotificationSettings;
 import com.diya.backend.entity.User;
 import com.diya.backend.entity.Wholesaler;
 import com.diya.backend.dto.retailer.RetailerCreditSummaryDTO;
 import com.diya.backend.repository.ConnectionRepository;
+import com.diya.backend.repository.RetailerNotificationSettingsRepository;
 import com.diya.backend.repository.RetailerRepository;
 import com.diya.backend.repository.UserRepository;
 import com.diya.backend.repository.WholesalerRepository;
 import com.diya.backend.service.ConnectionService;
 import com.diya.backend.service.KhatabookService;
+import com.diya.backend.service.WhatsAppNotificationService;
 import com.diya.backend.util.RegionCatalog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -36,6 +39,8 @@ public class WholesalerRetailerController {
     private final ConnectionRepository connectionRepository;
     private final KhatabookService khatabookService;
     private final ConnectionService connectionService;
+    private final WhatsAppNotificationService whatsAppNotificationService;
+    private final RetailerNotificationSettingsRepository notificationSettingsRepository;
 
     private static String getAuthType(Authentication auth) {
         return auth.getName().contains("@") ? "EMAIL" : "PHONE";
@@ -438,6 +443,132 @@ public class WholesalerRetailerController {
             return ResponseEntity.ok(connectionService.removeRetailer(auth.getName(), getAuthType(auth), retailerId));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Failed"));
+        }
+    }
+
+    /**
+     * GET /api/wholesaler/retailers/{retailerId}/notification-settings
+     * Returns current WhatsApp notification settings for this retailer.
+     * If no custom settings exist, returns the system defaults.
+     */
+    @GetMapping("/{retailerId}/notification-settings")
+    public ResponseEntity<Map<String, Object>> getNotificationSettings(@PathVariable UUID retailerId) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String identifier = auth.getName();
+        try {
+            Wholesaler wholesaler = identifier.contains("@")
+                    ? wholesalerRepository.findByUserEmail(identifier).orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                    : wholesalerRepository.findByUserPhone(identifier).orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+            Retailer retailer = retailerRepository.findById(retailerId)
+                    .orElseThrow(() -> new RuntimeException("Retailer not found"));
+
+            RetailerNotificationSettings s = notificationSettingsRepository
+                    .findByWholesalerAndRetailer(wholesaler, retailer)
+                    .orElse(null);
+
+            // Return settings or defaults if no row yet
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("paymentReminderEnabled",    s != null ? s.isPaymentReminderEnabled() : true);
+            result.put("paymentReminderDaysBefore", s != null ? s.getPaymentReminderDaysBefore() : 3);
+            result.put("overdueAlertEnabled",       s != null ? s.isOverdueAlertEnabled() : true);
+            result.put("overdueAlertDaysAfter",     s != null ? s.getOverdueAlertDaysAfter() : 1);
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage() != null ? e.getMessage() : "Failed"));
+        }
+    }
+
+    /**
+     * PUT /api/wholesaler/retailers/{retailerId}/notification-settings
+     * Upserts WhatsApp notification settings for this retailer.
+     * Body: { paymentReminderEnabled, paymentReminderDaysBefore, overdueAlertEnabled, overdueAlertDaysAfter }
+     */
+    @PutMapping("/{retailerId}/notification-settings")
+    public ResponseEntity<Map<String, Object>> updateNotificationSettings(
+            @PathVariable UUID retailerId,
+            @RequestBody Map<String, Object> body) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String identifier = auth.getName();
+        try {
+            Wholesaler wholesaler = identifier.contains("@")
+                    ? wholesalerRepository.findByUserEmail(identifier).orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                    : wholesalerRepository.findByUserPhone(identifier).orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+            Retailer retailer = retailerRepository.findById(retailerId)
+                    .orElseThrow(() -> new RuntimeException("Retailer not found"));
+
+            RetailerNotificationSettings s = notificationSettingsRepository
+                    .findByWholesalerAndRetailer(wholesaler, retailer)
+                    .orElse(RetailerNotificationSettings.builder()
+                            .wholesaler(wholesaler).retailer(retailer).build());
+
+            if (body.containsKey("paymentReminderEnabled"))
+                s.setPaymentReminderEnabled(Boolean.TRUE.equals(body.get("paymentReminderEnabled")));
+            if (body.containsKey("paymentReminderDaysBefore")) {
+                int days = Integer.parseInt(body.get("paymentReminderDaysBefore").toString());
+                s.setPaymentReminderDaysBefore(Math.max(1, Math.min(14, days)));
+            }
+            if (body.containsKey("overdueAlertEnabled"))
+                s.setOverdueAlertEnabled(Boolean.TRUE.equals(body.get("overdueAlertEnabled")));
+            if (body.containsKey("overdueAlertDaysAfter")) {
+                int days = Integer.parseInt(body.get("overdueAlertDaysAfter").toString());
+                s.setOverdueAlertDaysAfter(Math.max(0, Math.min(7, days)));
+            }
+
+            notificationSettingsRepository.save(s);
+            return ResponseEntity.ok(Map.of("success", true));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "message", e.getMessage() != null ? e.getMessage() : "Failed"));
+        }
+    }
+
+    /**
+     * POST /api/wholesaler/retailers/{retailerId}/request-payment-whatsapp
+     * Sends a WhatsApp payment request message to the retailer.
+     * Body: { "outstandingAmount": 1350.00 }
+     */
+    @PostMapping("/{retailerId}/request-payment-whatsapp")
+    public ResponseEntity<Map<String, Object>> requestPaymentViaWhatsApp(
+            @PathVariable UUID retailerId,
+            @RequestBody(required = false) Map<String, Object> body) {
+
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        String identifier = auth.getName();
+
+        try {
+            Wholesaler wholesaler = identifier.contains("@")
+                    ? wholesalerRepository.findByUserEmail(identifier)
+                            .orElseThrow(() -> new RuntimeException("Wholesaler not found"))
+                    : wholesalerRepository.findByUserPhone(identifier)
+                            .orElseThrow(() -> new RuntimeException("Wholesaler not found"));
+
+            Retailer retailer = retailerRepository.findById(retailerId)
+                    .orElseThrow(() -> new RuntimeException("Retailer not found"));
+
+            String phone = retailer.getPhoneContact();
+            if (phone == null && retailer.getUser() != null)
+                phone = retailer.getUser().getPhone();
+            if (phone == null || phone.isBlank())
+                return ResponseEntity.badRequest().body(Map.of("success", false, "message", "Retailer has no phone number on file"));
+
+            String retailerName = retailer.getShopName() != null ? retailer.getShopName()
+                    : (retailer.getContactName() != null ? retailer.getContactName() : "there");
+
+            BigDecimal amount = BigDecimal.ZERO;
+            if (body != null && body.get("outstandingAmount") != null) {
+                amount = new BigDecimal(body.get("outstandingAmount").toString());
+            }
+
+            whatsAppNotificationService.sendPaymentRequest(
+                    phone, retailerName, amount, wholesaler.getBusinessName());
+
+            return ResponseEntity.ok(Map.of("success", true,
+                    "message", "Payment request sent to " + retailerName + " (" + phone + ")"));
+
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("success", false,
+                    "message", e.getMessage() != null ? e.getMessage() : "Failed to send"));
         }
     }
 }

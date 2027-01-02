@@ -1,11 +1,14 @@
 import api from "@/lib/axios";
-import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft,
   Loader2,
   Eye,
   EyeOff,
+  Mail,
+  RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,20 +40,27 @@ export default function SignupFlow() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
-  const [otp, setOtp] = useState("");
   const [password, setPassword] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [sendOtpLoading, setSendOtpLoading] = useState(false);
-  const [resendSeconds, setResendSeconds] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [agreedLegal, setAgreedLegal] = useState(false);
 
-  type Step1Field = "fullName" | "email" | "mobile" | "otp" | "password" | "agreedLegal";
+  // Email OTP state
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpDigits, setEmailOtpDigits] = useState(["", "", "", "", "", ""]);
+  const [sendOtpLoading, setSendOtpLoading] = useState(false);
+  const [verifyOtpLoading, setVerifyOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState("");
+  const [resendSeconds, setResendSeconds] = useState(0);
+  const [supabaseToken, setSupabaseToken] = useState<string | null>(null);
+  const [emailVerifiedByBackend, setEmailVerifiedByBackend] = useState(false);
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  type Step1Field = "fullName" | "email" | "mobile" | "password" | "agreedLegal";
   const [touchedStep1, setTouchedStep1] = useState<Record<Step1Field, boolean>>({
     fullName: false,
     email: false,
     mobile: false,
-    otp: false,
     password: false,
     agreedLegal: false,
   });
@@ -88,16 +98,12 @@ export default function SignupFlow() {
     return "";
   })();
 
-  const otpError = (() => {
-    const v = otp.trim();
-    if (!otpSent) return "";
-    if (!v) return "Please enter the OTP sent to your mobile.";
-    if (!/^\d{6}$/.test(v)) return "OTP must be a 6-digit number.";
-    return "";
-  })();
+  const emailOtp = emailOtpDigits.join("");
+  // Email is verified when supabaseToken is present OR our backend verified it
+  const emailVerified = !!supabaseToken || emailVerifiedByBackend;
 
   const step1Valid =
-    !nameError && !emailError && !mobileError && !passwordError && (!otpSent || !otpError) && agreedLegal;
+    !nameError && !emailError && !mobileError && !passwordError && emailVerified && agreedLegal;
 
   const markStep1Touched = (...fields: Step1Field[]) => {
     setTouchedStep1((prev) => {
@@ -200,96 +206,114 @@ export default function SignupFlow() {
 
   const prevStep = () => setStep(step - 1);
 
-  const sendOtp = async () => {
-    markStep1Touched("mobile");
-    if (mobileError) {
-      toast({
-        title: "Invalid Mobile Number",
-        description: mobileError,
-        variant: "destructive",
-      });
+  const sendEmailOtp = async () => {
+    markStep1Touched("email");
+    if (emailError) {
+      toast({ title: "Invalid email", description: emailError, variant: "destructive" });
       return;
     }
+    if (passwordError) {
+      markStep1Touched("password");
+      toast({ title: "Set a valid password first", description: passwordError, variant: "destructive" });
+      return;
+    }
+    if (sendOtpLoading || resendSeconds > 0) return;
 
+    setSendOtpLoading(true);
+    setOtpError("");
+    setDevOtp(null);
     try {
-      if (sendOtpLoading || resendSeconds > 0) return;
-      setSendOtpLoading(true);
-      // const res = await fetch("http://localhost:8081/api/auth/send-otp", {
-      //   method: "POST",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({ phone: mobile })
-      // });
-
-      // const data = await res.json();
-
-      const res = await api.post("/auth/send-otp", {
-        phone: phoneDigits,
-      });
-
-        const data = res.data;
-        if (data?.otp) setOtp(data.otp);
-        setOtpSent(true);
-        setResendSeconds(30);
-
-      toast({
-        title: "OTP Sent",
-        description: "OTP filled below for verification.",
-      });
-    } catch (err) {
-      toast({
-        title: "Failed to Send OTP",
-        description: "Please try again.",
-        variant: "destructive"
-      });
+      const res = await api.post("/auth/send-email-otp", { email: email.trim() });
+      const otp: string = res.data?.otp;
+      setDevOtp(otp);
+      setEmailOtpSent(true);
+      setEmailOtpDigits(["", "", "", "", "", ""]);
+      setEmailVerifiedByBackend(false);
+      setSupabaseToken(null);
+      setResendSeconds(60);
+      toast({ title: "OTP generated", description: "Enter the code shown below." });
+      setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    } catch (err: any) {
+      toast({ title: "Could not send OTP", description: err?.response?.data?.message || String(err), variant: "destructive" });
     } finally {
       setSendOtpLoading(false);
     }
   };
 
-  const verifyOtp = async () => {
+  const resendEmailOtp = async () => {
+    if (sendOtpLoading || resendSeconds > 0) return;
+    setSendOtpLoading(true);
+    setOtpError("");
+    setDevOtp(null);
     try {
-      // const res = await fetch("http://localhost:8081/api/auth/verify-otp", {
-      //   method: "POST",
-      //   headers: { "Content-Type": "application/json" },
-      //   body: JSON.stringify({ phone: mobile, otp })
-      // });
+      const res = await api.post("/auth/send-email-otp", { email: email.trim() });
+      const otp: string = res.data?.otp;
+      setDevOtp(otp);
+      setEmailOtpDigits(["", "", "", "", "", ""]);
+      setEmailVerifiedByBackend(false);
+      setSupabaseToken(null);
+      setResendSeconds(60);
+      toast({ title: "New OTP generated", description: "Enter the new code shown below." });
+      setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    } catch (err: any) {
+      toast({ title: "Could not resend", description: err?.response?.data?.message || String(err), variant: "destructive" });
+    } finally {
+      setSendOtpLoading(false);
+    }
+  };
 
-      // const data = await res.json();
-
-      const res = await api.post("/auth/verify-otp", {
-        phone: phoneDigits,
-        otp: otp.trim(),
-      });
-
-const data = res.data;
-
-      if (!data.success) {
-        toast({
-          title: "Invalid OTP",
-          description: "Please try again.",
-          variant: "destructive"
-        });
-        return false;
+  const verifyEmailOtp = async () => {
+    if (emailOtp.length !== 6) {
+      setOtpError("Enter all 6 digits.");
+      return;
+    }
+    setVerifyOtpLoading(true);
+    setOtpError("");
+    try {
+      const res = await api.post("/auth/verify-email-otp", { email: email.trim(), otp: emailOtp });
+      if (res.data?.success) {
+        setEmailVerifiedByBackend(true);
+        setDevOtp(null);
+        toast({ title: "Email verified ✓", description: "You can now continue.", className: "bg-green-50 border-green-200 text-green-800" });
+      } else {
+        setOtpError("Incorrect or expired code. Try again or resend.");
       }
+    } catch {
+      setOtpError("Incorrect or expired code. Try again or resend.");
+    } finally {
+      setVerifyOtpLoading(false);
+    }
+  };
 
-      return true;
+  const handleOtpDigit = (index: number, value: string) => {
+    const digit = value.replace(/\D/g, "").slice(-1);
+    const next = [...emailOtpDigits];
+    next[index] = digit;
+    setEmailOtpDigits(next);
+    setOtpError("");
+    setSupabaseToken(null);
+    setEmailVerifiedByBackend(false);
+    if (digit && index < 5) setTimeout(() => otpRefs.current[index + 1]?.focus(), 0);
+  };
 
-    } catch (err) {
-      toast({
-        title: "OTP Verification Failed",
-        description: "Try again later.",
-        variant: "destructive"
-      });
-      return false;
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent) => {
+    if (e.key === "Backspace" && !emailOtpDigits[index] && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent) => {
+    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 6);
+    if (pasted.length === 6) {
+      setEmailOtpDigits(pasted.split(""));
+      otpRefs.current[5]?.focus();
     }
   };
 
   // Resend countdown
   useEffect(() => {
     if (resendSeconds <= 0) return;
-    const id = window.setInterval(() => {
-      setResendSeconds((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
+    const id = window.setInterval(() => setResendSeconds((s) => (s > 0 ? s - 1 : 0)), 1000);
     return () => window.clearInterval(id);
   }, [resendSeconds]);
 
@@ -324,6 +348,7 @@ const data = res.data;
       city: territory,
       state: stateTrim,
       fullAddress,
+      supabaseToken,
     };
 
     try {
@@ -369,193 +394,170 @@ const data = res.data;
 
   const renderStep = () => {
     switch (step) {
-      case 1: // Welcome & Owner Details
+      case 1: // Owner Details + Email OTP
         return (
-          <div className="space-y-6 animate-in fade-in slide-in-from-right-8 duration-500">
-            <div className="text-center mb-8">
+          <div className="space-y-5 animate-in fade-in slide-in-from-right-8 duration-500">
+            <div className="text-center mb-6">
               <h2 className="text-2xl font-display font-bold text-gray-900">Create your account</h2>
               <p className="text-gray-500 mt-1">Digitize orders, payments, and retailers effortlessly.</p>
             </div>
+
             <div className="space-y-4">
-              <div className="space-y-2">
+              {/* Full Name */}
+              <div className="space-y-1.5">
                 <label className="text-sm font-medium text-gray-700">Full Name</label>
                 <Input
                   value={fullName}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setFullName(v);
-                    if (touchedStep1.fullName) markStep1Touched("fullName");
-                  }}
+                  onChange={(e) => { setFullName(e.target.value); if (touchedStep1.fullName) markStep1Touched("fullName"); }}
                   onBlur={() => markStep1Touched("fullName")}
                   placeholder="Enter your name"
                   className="h-11"
+                  disabled={emailVerified}
                 />
                 {touchedStep1.fullName && nameError && <p className="text-xs text-red-600">{nameError}</p>}
               </div>
-              <div className="space-y-2">
+
+              {/* Email + Send OTP */}
+              <div className="space-y-1.5">
                 <label className="text-sm font-medium text-gray-700">Email Address</label>
-                <Input
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (touchedStep1.email) markStep1Touched("email");
-                  }}
-                  onBlur={() => markStep1Touched("email")}
-                  type="email"
-                  placeholder="abc@domain.com"
-                  className="h-11"
-                />
+                <div className="flex gap-2">
+                  <Input
+                    value={email}
+                    onChange={(e) => { setEmail(e.target.value); setEmailOtpSent(false); setSupabaseToken(null); setEmailVerifiedByBackend(false); setDevOtp(null); if (touchedStep1.email) markStep1Touched("email"); }}
+                    onBlur={() => markStep1Touched("email")}
+                    type="email"
+                    placeholder="abc@domain.com"
+                    className="h-11 flex-1"
+                    disabled={emailVerified}
+                  />
+                  {!emailVerified && (
+                    <Button
+                      variant="outline"
+                      type="button"
+                      onClick={emailOtpSent ? resendEmailOtp : sendEmailOtp}
+                      className="h-11 whitespace-nowrap shrink-0"
+                      disabled={sendOtpLoading || resendSeconds > 0 || !!emailError || !!passwordError}
+                    >
+                      {sendOtpLoading ? <Loader2 className="h-4 w-4 animate-spin" /> :
+                       resendSeconds > 0 ? `${resendSeconds}s` :
+                       emailOtpSent ? <><RefreshCw className="h-3.5 w-3.5 mr-1" />Resend</> :
+                       <><Mail className="h-3.5 w-3.5 mr-1" />Send Code</>}
+                    </Button>
+                  )}
+                  {emailVerified && (
+                    <div className="h-11 px-3 flex items-center rounded-md bg-green-50 border border-green-200 text-green-700 text-sm font-semibold shrink-0 gap-1.5">
+                      <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+                      Verified
+                    </div>
+                  )}
+                </div>
                 {touchedStep1.email && emailError && <p className="text-xs text-red-600">{emailError}</p>}
               </div>
-              <div className="space-y-2">
+
+              {/* Mobile */}
+              <div className="space-y-1.5">
                 <label className="text-sm font-medium text-gray-700">Mobile Number</label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium border-r border-gray-200 pr-2 text-sm">+91</span>
-                    <Input
-                      value={phoneDigits}
-                      onChange={(e) => {
-                        const digits = e.target.value.replace(/\D/g, "").slice(0, 10);
-                        setMobile(digits);
-                        if (touchedStep1.mobile) markStep1Touched("mobile");
-                      }}
-                      onBlur={() => markStep1Touched("mobile")}
-                      inputMode="numeric"
-                      pattern="\d*"
-                      type="tel"
-                      placeholder=" eg : 9876543210"
-                      className="pl-14 h-11"
-                      maxLength={10}
-                    />
-                  </div>
-                  <Button
-                    variant="outline"
-                    onClick={sendOtp}
-                    className="h-11 whitespace-nowrap"
-                    disabled={sendOtpLoading || resendSeconds > 0 || !!mobileError}
-                  >
-                    {sendOtpLoading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                        Sending…
-                      </>
-                    ) : resendSeconds > 0 ? (
-                      `Resend in 00:${String(resendSeconds).padStart(2, "0")}`
-                    ) : (
-                      "Send OTP"
-                    )}
-                  </Button>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 font-medium border-r border-gray-200 pr-2 text-sm">+91</span>
+                  <Input
+                    value={phoneDigits}
+                    onChange={(e) => { const d = e.target.value.replace(/\D/g, "").slice(0, 10); setMobile(d); if (touchedStep1.mobile) markStep1Touched("mobile"); }}
+                    onBlur={() => markStep1Touched("mobile")}
+                    inputMode="numeric" pattern="\d*" type="tel"
+                    placeholder="9876543210"
+                    className="pl-14 h-11"
+                    maxLength={10}
+                  />
                 </div>
                 {touchedStep1.mobile && mobileError && <p className="text-xs text-red-600">{mobileError}</p>}
               </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700">Enter OTP</label>
-                <Input
-                  value={otp}
-                  onChange={(e) => {
-                    const digits = e.target.value.replace(/\D/g, "").slice(0, 6);
-                    setOtp(digits);
-                    if (touchedStep1.otp) markStep1Touched("otp");
-                  }}
-                  onBlur={() => markStep1Touched("otp")}
-                  placeholder={otpSent ? "• • • • • •" : "Send OTP to continue"}
-                  className={`h-11 text-center text-lg tracking-widest ${!otpSent ? "opacity-60" : ""}`}
-                  maxLength={6}
-                  disabled={!otpSent}
-                />
-                {otpSent && touchedStep1.otp && otpError && <p className="text-xs text-red-600">{otpError}</p>}
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-gray-700">Set Password</label>
+
+              {/* Password */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-gray-700">Password</label>
                 <div className="relative">
                   <Input
                     value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (touchedStep1.password) markStep1Touched("password");
-                    }}
+                    onChange={(e) => { setPassword(e.target.value); setEmailOtpSent(false); setSupabaseToken(null); if (touchedStep1.password) markStep1Touched("password"); }}
                     onBlur={() => markStep1Touched("password")}
                     type={showPassword ? "text" : "password"}
-                    placeholder={otpSent ? "Create a strong password" : "Send OTP to continue"}
-                    className={`h-11 pr-10 ${!otpSent ? "opacity-60" : ""}`}
-                    disabled={!otpSent}
+                    placeholder="Create a strong password"
+                    className="h-11 pr-10"
+                    disabled={emailVerified}
                   />
-                  <button
-                    type="button"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    disabled={!otpSent}
-                  >
+                  <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700" onClick={() => setShowPassword(v => !v)}>
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                {otpSent && touchedStep1.password && passwordError && (
-                  <p className="text-xs text-red-600">{passwordError}</p>
-                )}
-                {otpSent && !passwordError && password.trim().length > 0 && (
-                  <p className="text-xs text-gray-500">
-                    Use 8+ characters with uppercase, lowercase, number, and special character.
-                  </p>
-                )}
+                {touchedStep1.password && passwordError && <p className="text-xs text-red-600">{passwordError}</p>}
               </div>
+
+              {/* OTP input — shown after code is sent, hidden once verified */}
+              {emailOtpSent && !emailVerified && (
+                <div className="space-y-2 p-4 bg-orange-50 border border-orange-100 rounded-xl">
+                  {devOtp && (
+                    <div className="mb-2 p-3 bg-amber-100 border border-amber-300 rounded-lg">
+                      <p className="text-xs font-bold text-amber-700 uppercase tracking-wide mb-1">Test Mode — Your OTP</p>
+                      <p className="text-3xl font-black tracking-widest text-amber-900">{devOtp}</p>
+                    </div>
+                  )}
+                  <p className="text-sm text-gray-700 font-medium">Enter the 6-digit code for <span className="font-bold">{email}</span></p>
+                  <div className="flex gap-2 justify-between" onPaste={handleOtpPaste}>
+                    {emailOtpDigits.map((d, i) => (
+                      <input
+                        key={i}
+                        ref={el => { otpRefs.current[i] = el; }}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={1}
+                        value={d}
+                        onChange={e => handleOtpDigit(i, e.target.value)}
+                        onKeyDown={e => handleOtpKeyDown(i, e)}
+                        className="w-11 h-12 text-center text-xl font-bold rounded-lg border-2 border-gray-200 focus:border-primary focus:outline-none bg-white"
+                      />
+                    ))}
+                  </div>
+                  {otpError && <p className="text-xs text-red-600">{otpError}</p>}
+                  <Button
+                    type="button"
+                    onClick={verifyEmailOtp}
+                    disabled={verifyOtpLoading || emailOtp.length !== 6}
+                    className="w-full h-10 bg-primary hover:bg-primary/90 text-white"
+                  >
+                    {verifyOtpLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify Email"}
+                  </Button>
+                </div>
+              )}
             </div>
+
             <label className="flex items-start gap-2 text-sm text-gray-600">
-              <input
-                type="checkbox"
-                className="mt-1 h-4 w-4 rounded border-gray-300"
-                checked={agreedLegal}
-                onChange={(e) => {
-                  setAgreedLegal(e.target.checked);
-                  markStep1Touched("agreedLegal");
-                }}
-              />
+              <input type="checkbox" className="mt-1 h-4 w-4 rounded border-gray-300" checked={agreedLegal}
+                onChange={(e) => { setAgreedLegal(e.target.checked); markStep1Touched("agreedLegal"); }} />
               <span>
                 I agree to Diya&apos;s{" "}
-                <a className="text-primary font-semibold hover:underline" href="/terms" target="_blank" rel="noreferrer">
-                  Terms of Service
-                </a>{" "}
+                <a className="text-primary font-semibold hover:underline" href="/terms" target="_blank" rel="noreferrer">Terms of Service</a>{" "}
                 and{" "}
-                <a className="text-primary font-semibold hover:underline" href="/privacy" target="_blank" rel="noreferrer">
-                  Privacy Policy
-                </a>
-                .
+                <a className="text-primary font-semibold hover:underline" href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.
               </span>
             </label>
+
             <Button
-              onClick={async () => {
-                markStep1Touched("fullName", "email", "mobile", "otp", "password", "agreedLegal");
-                if (!otpSent) {
-                  toast({
-                    title: "Send OTP first",
-                    description: "Please request OTP to continue.",
-                    variant: "destructive",
-                  });
+              onClick={() => {
+                markStep1Touched("fullName", "email", "mobile", "password", "agreedLegal");
+                if (!emailVerified) {
+                  toast({ title: "Verify your email first", description: "Enter the code sent to your email.", variant: "destructive" });
                   return;
                 }
-                if (nameError || emailError || mobileError || passwordError || otpError || !agreedLegal) {
-                  toast({
-                    title: "Check your details",
-                    description: "Please fix the highlighted fields to continue.",
-                    variant: "destructive",
-                  });
+                if (!step1Valid) {
+                  toast({ title: "Check your details", description: "Please fix the highlighted fields.", variant: "destructive" });
                   return;
                 }
-                if (!agreedLegal) {
-                  toast({
-                    title: "Agreement required",
-                    description: "Please accept Terms & Privacy Policy to continue.",
-                    variant: "destructive",
-                  });
-                  return;
-                }
-                const ok = await verifyOtp();
-                if (ok) nextStep();
+                nextStep();
               }}
-              disabled={!otpSent || !step1Valid}
+              disabled={!step1Valid}
               className="w-full h-12 text-base bg-primary hover:bg-primary/90 shadow-lg shadow-orange-200"
             >
-              {isLoading ? <Loader2 className="animate-spin" /> : "Verify & Continue"}
+              {isLoading ? <Loader2 className="animate-spin" /> : "Continue"}
             </Button>
           </div>
         );
@@ -789,9 +791,7 @@ const data = res.data;
           <div className="mt-6 text-center">
             <p className="text-sm text-gray-500">
               Already have an account?{" "}
-              <Link href="/login">
-                <a className="font-semibold text-primary hover:underline">Sign In</a>
-              </Link>
+              <Link href="/login" className="font-semibold text-primary hover:underline">Sign In</Link>
             </p>
           </div>
         )}

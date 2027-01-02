@@ -117,7 +117,7 @@ export interface TallyJobDTO {
   expiresAt: string;
 }
 
-export async function createTallyJob(jobType: "TALLY_PREVIEW" | "TALLY_IMPORT"): Promise<TallyJobDTO> {
+export async function createTallyJob(jobType: "TALLY_PREVIEW" | "TALLY_IMPORT" | "TALLY_PING"): Promise<TallyJobDTO> {
   const res = await api.post<TallyJobDTO>("/tally/jobs", { jobType });
   return res.data;
 }

@@ -35,4 +35,11 @@ public class RegisterRetailerRequest {
     // Payment
     private String upiId;
     private String upiQrImage; // Base64 or URL
+
+    /**
+     * Supabase access token obtained after successful email OTP verification.
+     * When present, the backend verifies this token with Supabase before completing registration.
+     * Required for new self-signup registrations from the mobile app.
+     */
+    private String supabaseToken;
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screens/splash/splash_screen.dart';
 import 'screens/auth/welcome_screen.dart';
@@ -8,6 +9,7 @@ import 'screens/auth/signup_screen.dart';
 import 'screens/auth/otp_screen.dart';
 import 'screens/auth/create_password_screen.dart';
 import 'screens/auth/forgot_password_screen.dart';
+import 'screens/auth/email_otp_screen.dart';
 
 import 'screens/connect/connect_screen.dart';
 import 'screens/home/retailer_dashboard.dart';
@@ -19,7 +21,20 @@ import 'screens/cart/cart_screen.dart';
 import 'screens/wholesalers/connected_wholesalers_screen.dart';
 import 'widgets/layout/retailer_shell.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: const String.fromEnvironment(
+      'SUPABASE_URL',
+      defaultValue: 'https://jvayuyxdixkvhgyywryd.supabase.co',
+    ),
+    anonKey: const String.fromEnvironment(
+      'SUPABASE_ANON_KEY',
+      defaultValue: 'sb_publishable_8ad5cN5ihIviTutkX73Sew_ezelUj4v',
+    ),
+  );
+
   runApp(const ProviderScope(child: DiyaApp()));
 }
 
@@ -46,6 +61,7 @@ class DiyaApp extends StatelessWidget {
         '/otp': (_) => const OtpScreen(),
         '/create-password': (_) => const CreatePasswordScreen(),
         '/forgot-password': (_) => const ForgotPasswordScreen(),
+        '/email-otp': (_) => const EmailOtpScreen(),
 
         '/connect': (_) => RetailerShell(
               current: NavTab.home,

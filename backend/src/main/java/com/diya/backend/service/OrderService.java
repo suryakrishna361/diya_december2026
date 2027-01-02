@@ -49,6 +49,7 @@ public class OrderService {
     private final PaymentService paymentService;
     private final KhatabookService khatabookService;
     private final com.diya.backend.repository.OrderTemplateRepository orderTemplateRepository;
+    private final WhatsAppNotificationService whatsAppNotificationService;
 
     // ==========================================================
     // RETAILER: Checkout from Cart -> Create Order
@@ -541,6 +542,10 @@ public class OrderService {
 
             Product p = productRepository.findById(item.getProductId())
                     .orElseThrow(() -> new RuntimeException("Product not found: " + item.getProductId()));
+
+            if (p.isDeleted() || !p.isActive()) {
+                throw new RuntimeException("Product is no longer available: " + p.getName() + ". It may have been deleted from your catalog.");
+            }
 
             long qtyLong = item.getQuantity();
             if (qtyLong > MAX_ORDER_QTY_PER_LINE) {
@@ -1230,6 +1235,31 @@ public class OrderService {
         if (target == Order.Status.REJECTED || target == Order.Status.CANCELLED) {
             reconcileReservedStockForWholesaler(wholesaler);
         }
+
+        // WhatsApp: notify retailer on rejected order
+        if (target == Order.Status.REJECTED) {
+            String retailerPhone = saved.getRetailer() != null ? resolveRetailerPhone(saved.getRetailer()) : null;
+            if (retailerPhone != null) {
+                whatsAppNotificationService.sendOrderRejected(
+                        retailerPhone,
+                        saved.getOrderNumber(),
+                        wholesaler.getBusinessName()
+                );
+            }
+        }
+
+        // WhatsApp: notify retailer when order is dispatched
+        if (target == Order.Status.DISPATCHED) {
+            String retailerPhone = saved.getRetailer() != null ? resolveRetailerPhone(saved.getRetailer()) : null;
+            if (retailerPhone != null) {
+                whatsAppNotificationService.sendOrderDispatched(
+                        retailerPhone,
+                        saved.getOrderNumber(),
+                        wholesaler.getBusinessName()
+                );
+            }
+        }
+
         return saved;
     }
 
@@ -1381,6 +1411,21 @@ public class OrderService {
 
         reconcileReservedStockForWholesaler(wholesaler);
 
+        // WhatsApp: notify retailer the order was accepted
+        String retailerPhone = saved.getRetailer() != null ? resolveRetailerPhone(saved.getRetailer()) : null;
+        if (retailerPhone != null) {
+            whatsAppNotificationService.sendOrderAccepted(
+                    retailerPhone,
+                    saved.getOrderNumber(),
+                    wholesaler.getBusinessName(),
+                    saved.getTotalAmount(),
+                    paidNow,
+                    paymentMode != null ? paymentMode.name() : "CASH",
+                    remainingCredit,
+                    saved.getCreditDueDate()
+            );
+        }
+
         if (remainingCredit.compareTo(BigDecimal.ZERO) > 0) {
             createDebitLedgerEntryForAcceptedOrder(
                     saved,
@@ -1412,6 +1457,13 @@ public class OrderService {
         resp.put("forcedCredit", forceCredit);
         resp.put("warnings", warnings);
         resp.put("order", saved);
+        resp.put("whatsappSent", retailerPhone != null);
+        if (saved.getRetailer() != null) {
+            String rName = saved.getRetailer().getShopName() != null
+                    ? saved.getRetailer().getShopName()
+                    : (saved.getRetailer().getContactName() != null ? saved.getRetailer().getContactName() : "retailer");
+            resp.put("retailerName", rName);
+        }
         return resp;
     }
 
@@ -1631,9 +1683,11 @@ public class OrderService {
                 .orElseThrow(() -> new RuntimeException("Retailer not found"));
 
         // 3) Fetch recent orders for this wholesaler-retailer pair
+        // Include PLACED so wholesaler-created orders (which start as PLACED) count too
         List<Order> orders = orderRepository.findByWholesaler(wholesaler).stream()
                 .filter(o -> o.getRetailer() != null && o.getRetailer().getId().equals(retailerId))
-                .filter(o -> o.getStatus() == Order.Status.ACCEPTED ||
+                .filter(o -> o.getStatus() == Order.Status.PLACED ||
+                           o.getStatus() == Order.Status.ACCEPTED ||
                            o.getStatus() == Order.Status.PACKING ||
                            o.getStatus() == Order.Status.DISPATCHED ||
                            o.getStatus() == Order.Status.DELIVERED ||
@@ -1675,11 +1729,11 @@ public class OrderService {
                 .map(Map.Entry::getKey)
                 .toList();
 
-        // 6) Build DTOs with current product information
+        // 6) Build DTOs with current product information — skip deleted/inactive products
         List<com.diya.backend.dto.order.RecentlyOrderedItemDTO> result = new ArrayList<>();
         for (UUID productId : topProductIds) {
             Product product = productRepository.findById(productId).orElse(null);
-            if (product == null) continue;
+            if (product == null || product.isDeleted() || !product.isActive()) continue;
 
             ProductFrequency freq = productFrequencyMap.get(productId);
 
@@ -1709,6 +1763,14 @@ public class OrderService {
         int orderCount = 0;
         LocalDateTime lastOrderedDate;
         int lastOrderedQuantity = 0;
+    }
+
+    private String resolveRetailerPhone(com.diya.backend.entity.Retailer retailer) {
+        if (retailer.getPhoneContact() != null && !retailer.getPhoneContact().isBlank())
+            return retailer.getPhoneContact();
+        if (retailer.getUser() != null && retailer.getUser().getPhone() != null)
+            return retailer.getUser().getPhone();
+        return null;
     }
 
     // ==========================================================
