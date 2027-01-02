@@ -175,7 +175,7 @@ public class TallyImportService {
             Category category = categoryMap.get(catName.toLowerCase());
             if (category == null) {
                 try {
-                    category = categoryRepository.save(
+                    category = tallyProductSaverService.saveCategory(
                             Category.builder().wholesaler(wholesaler).name(catName).build());
                     categoryMap.put(catName.toLowerCase(), category);
                     categoriesCreated++;
@@ -186,7 +186,7 @@ public class TallyImportService {
                     category = categoryMap.computeIfAbsent(UNCATEGORIZED.toLowerCase(), k -> {
                         Category uc = categoryRepository.findByWholesalerIdAndNameIgnoreCase(
                                 wholesaler.getId(), UNCATEGORIZED).orElseGet(() ->
-                            categoryRepository.save(Category.builder()
+                            tallyProductSaverService.saveCategory(Category.builder()
                                     .wholesaler(wholesaler).name(UNCATEGORIZED).build()));
                         return uc;
                     });

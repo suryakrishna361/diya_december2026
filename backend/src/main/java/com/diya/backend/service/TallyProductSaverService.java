@@ -1,8 +1,10 @@
 package com.diya.backend.service;
 
+import com.diya.backend.entity.Category;
 import com.diya.backend.entity.Product;
 import com.diya.backend.entity.ProductTallyMapping;
 import com.diya.backend.entity.Wholesaler;
+import com.diya.backend.repository.CategoryRepository;
 import com.diya.backend.repository.ProductRepository;
 import com.diya.backend.repository.ProductTallyMappingRepository;
 import lombok.RequiredArgsConstructor;
@@ -20,8 +22,14 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class TallyProductSaverService {
 
+    private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
     private final ProductTallyMappingRepository productTallyMappingRepository;
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Category saveCategory(Category category) {
+        return categoryRepository.save(category);
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Product saveNewProduct(Product product, Wholesaler wholesaler, String tallyItemName) {
